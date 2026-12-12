@@ -39,6 +39,209 @@ class TransactionPosterTests: TestCase {
         self.mockTransaction = .init()
     }
 
+    func testHandlePurchasedTransactionWithMissingReceipt() throws {
+        self.mockTransaction = MockStoreTransaction(jwsRepresentation: nil)
+
+        let result = try self.handleTransaction(.init())
+        expect(result).to(beFailure())
+        expect(result.error) == BackendError.missingReceiptFile(nil)
+        expect(self.backend.invokedPostReceiptData) == false
+    }
+
+    func testHandlePurchasedTransaction() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === Self.mockCustomerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.associatedTransactionId
+        ) == self.mockTransaction.transactionIdentifier
+
+        // sdkOriginated is false because it comes from .queue and no stored metadata existed for that transaction
+        expect(self.backend.invokedPostReceiptDataParameters?.sdkOriginated) == false
+        expect(self.mockTransaction.finishInvoked) == true
+    }
+
+    func testHandlePurchasedTransactionFromPurchaseInitiationSourceSendsTransactionIdAndSdkOriginated() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(
+            transactionData,
+            postReceiptSource: .init(isRestore: false, initiationSource: .purchase)
+        )
+        expect(result).to(beSuccess())
+        expect(result.value) === Self.mockCustomerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.associatedTransactionId
+        ) == self.mockTransaction.transactionIdentifier
+
+        // sdkOriginated is true because initiationSource is .purchase
+        expect(self.backend.invokedPostReceiptDataParameters?.sdkOriginated) == true
+
+        expect(self.mockTransaction.finishInvoked) == true
+    }
+
+    func testHandlePurchasedTransactionSendsJWS() throws {
+        try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
+
+        self.setUp(observerMode: false)
+        let jwsRepresentation = UUID().uuidString
+        self.mockTransaction = MockStoreTransaction(jwsRepresentation: jwsRepresentation)
+
+        let product = StoreProduct.mock("product")
+
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === Self.mockCustomerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.data) == .jws(jwsRepresentation)
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.associatedTransactionId
+        ) == self.mockTransaction.transactionIdentifier
+
+        // sdkOriginated is false because it comes from .queue and no stored metadata existed for that transaction
+        expect(self.backend.invokedPostReceiptDataParameters?.sdkOriginated) == false
+        expect(self.mockTransaction.finishInvoked) == true
+    }
+
+    func testHandlePurchasedTransactionSendsSK2Receipt() throws {
+        try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
+
+        self.setUp(observerMode: false)
+        let jwsRepresentation = UUID().uuidString
+        self.mockTransaction = MockStoreTransaction(jwsRepresentation: jwsRepresentation, environment: .xcode)
+
+        let product = StoreProduct.mock("product")
+
+        let transactionData = PurchasedTransactionData()
+
+        let receipt = StoreKit2Receipt(
+            environment: .xcode,
+            subscriptionStatusBySubscriptionGroupId: [
+                "123_subscription_group_id": [
+                    .init(state: .subscribed,
+                          renewalInfoJWSToken: "123_renewal_info_jws_token",
+                          transactionJWSToken: "123_transaction_jws_token")
+                ]
+            ],
+            transactions: ["123_transaction_jws_token"],
+            bundleId: "123_bundle_id",
+            originalApplicationVersion: "123_original_application_version",
+            originalPurchaseDate: Date(timeIntervalSince1970: 123))
+
+        self.transactionFetcher.stubbedReceipt = receipt
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === Self.mockCustomerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.data) == .sk2receipt(receipt)
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.associatedTransactionId
+        ) == self.mockTransaction.transactionIdentifier
+
+        // sdkOriginated is false because it comes from .queue and no stored metadata existed for that transaction
+        expect(self.backend.invokedPostReceiptDataParameters?.sdkOriginated) == false
+        expect(self.mockTransaction.finishInvoked) == true
+    }
+
+    func testHandlePurchasedTransactionDoesNotFinishNonProcessedConsumables() throws {
+        let product = Self.createTestProduct(.consumable)
+        let transactionData = PurchasedTransactionData()
+        let customerInfo = self.createCustomerInfo(nonSubscriptionProductID: nil)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product.toStoreProduct()])
+        self.backend.stubbedPostReceiptResult = .success(customerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === customerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+        expect(self.mockTransaction.finishInvoked) == false
+
+        self.logger.verifyMessageWasLogged(
+            Strings.purchase.finish_transaction_skipped_because_its_missing_in_non_subscriptions(
+                self.mockTransaction,
+                customerInfo.nonSubscriptions
+            ),
+            level: .warn,
+            expectedCount: 1
+        )
+    }
+
+    func testHandlePurchasedTransactionFinishesProcessedConsumable() throws {
+        let product = Self.createTestProduct(.consumable)
+        let transactionData = PurchasedTransactionData()
+        let customerInfo = self.createCustomerInfo(nonSubscriptionProductID: product.productIdentifier)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product.toStoreProduct()])
+        self.backend.stubbedPostReceiptResult = .success(customerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === customerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).to(match(transactionData))
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == self.systemInfo.observerMode
+        expect(self.mockTransaction.finishInvoked) == true
+    }
+
+    func testHandlePurchasedTransactionDoesNotFinishTransactionInObserverMode() throws {
+        self.setUp(observerMode: true)
+
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value) === Self.mockCustomerInfo
+
+        expect(self.backend.invokedPostReceiptData) == true
+        expect(self.backend.invokedPostReceiptDataParameters?.observerMode) == true
+        expect(self.mockTransaction.finishInvoked) == false
+    }
+
     func testFinishTransactionInObserverMode() throws {
         waitUntil { completed in
             self.poster.finishTransactionIfNeeded(self.mockTransaction) {
@@ -379,6 +582,458 @@ class TransactionPosterTests: TestCase {
     }
 
     // MARK: - LocalTransactionMetadata tests
+
+    func testPostReceiptStoresMetadataForPurchaseInitiatedTransaction() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedStoreMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataParameters.value?.transactionId) ==
+            self.mockTransaction.transactionIdentifier
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataParameters.value?.metadata).toNot(beNil())
+    }
+
+    func testPostReceiptDoesNotStoreMetadataForQueueInitiatedTransactionWithoutOfferingContextOrPaywall() throws {
+        let product = StoreProduct.mock("product")
+        // Empty transaction data: no presentedOfferingContext or presentedPaywall
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedStoreMetadata.value) == false
+    }
+
+    func testPostReceiptStoresMetadataForQueueInitiatedTransactionWithPresentedOfferingContext() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData(
+            presentedOfferingContext: .init(offeringIdentifier: "test_offering")
+        )
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .queue)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedStoreMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataParameters.value?.transactionId) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptDoesNotStoreMetadataForRestoreInitiatedTransactionWithoutOfferingContextOrPaywall() throws {
+        let product = StoreProduct.mock("product")
+        // Empty transaction data: no presentedOfferingContext or presentedPaywall
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: true, initiationSource: .restore)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedStoreMetadata.value) == false
+    }
+
+    func testPostReceiptUsesStoredMetadataWhenAvailable() throws {
+        let product = StoreProduct.mock("original_product")
+        let storedProductData = ProductRequestData(
+            productIdentifier: "stored_product",
+            paymentMode: nil,
+            currencyCode: "EUR",
+            storeCountry: "DE",
+            price: 19.99,
+            normalDuration: nil,
+            introDuration: nil,
+            introDurationType: nil,
+            introPrice: nil,
+            subscriptionGroup: nil,
+            discounts: nil
+        )
+        let storedTransactionData = PurchasedTransactionData(
+            presentedOfferingContext: .init(
+                offeringIdentifier: "stored_offering",
+                placementIdentifier: "stored_placement",
+                targetingContext: nil
+            )
+        )
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: storedProductData,
+            transactionData: storedTransactionData,
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .myApp,
+            sdkOriginated: false
+        )
+
+        // Pre-store metadata
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+
+        // Verify that the stored metadata was used
+        expect(self.backend.invokedPostReceiptDataParameters?.productData?.productIdentifier) == "stored_product"
+        expect(self.backend.invokedPostReceiptDataParameters?.productData?.currencyCode) == "EUR"
+        expect(self.backend.invokedPostReceiptDataParameters?.productData?.price) == 19.99
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext?.offeringIdentifier
+        ) == "stored_offering"
+        expect(self.backend.invokedPostReceiptDataParameters?.originalPurchaseCompletedBy) == .myApp
+    }
+
+    func testPostReceiptClearsMetadataOnSuccess() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataTransactionId.value) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptClearsMetadataOnFinishableError() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+
+        // Create a finishable error
+        let error: NetworkError = .errorResponse(
+            ErrorResponse(
+                code: .badRequest,
+                originalCode: .init()
+            ),
+            .invalidRequest
+        )
+        let finishableError = BackendError.networkError(error)
+        self.backend.stubbedPostReceiptResult = .failure(finishableError)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beFailure())
+
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataTransactionId.value) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptDoesNotClearMetadataOnNonFinishableError() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+
+        // Create a non-finishable error (network error)
+        let networkError = NSError(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet)
+        let nonFinishableError = BackendError.networkError(.networkError(networkError))
+        self.backend.stubbedPostReceiptResult = .failure(nonFinishableError)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beFailure())
+
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == false
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 0
+    }
+
+    func testPostReceiptClearsExistingMetadataOnSuccess() throws {
+        let product = StoreProduct.mock("product")
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: ProductRequestData(
+                productIdentifier: "stored_product",
+                paymentMode: nil,
+                currencyCode: "USD",
+                storeCountry: "US",
+                price: 9.99,
+                normalDuration: nil,
+                introDuration: nil,
+                introDurationType: nil,
+                introPrice: nil,
+                subscriptionGroup: nil,
+                discounts: nil
+            ),
+            transactionData: PurchasedTransactionData(),
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .revenueCat,
+            sdkOriginated: true
+        )
+
+        // Pre-store metadata
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataTransactionId.value) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptDoesNotStoreMetadataWhenMetadataAlreadyExists() throws {
+        let product = StoreProduct.mock("product")
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: ProductRequestData(
+                productIdentifier: "stored_product",
+                paymentMode: nil,
+                currencyCode: "USD",
+                storeCountry: "US",
+                price: 9.99,
+                normalDuration: nil,
+                introDuration: nil,
+                introDurationType: nil,
+                introPrice: nil,
+                subscriptionGroup: nil,
+                discounts: nil
+            ),
+            transactionData: PurchasedTransactionData(),
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .revenueCat,
+            sdkOriginated: true
+        )
+
+        // Pre-store metadata
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+
+        let transactionData = PurchasedTransactionData()
+        let purchaseInitiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: purchaseInitiationSource)
+        expect(result).to(beSuccess())
+
+        // Should not store metadata again
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+    }
+
+    func testPostReceiptFromQueueClearsExistingMetadataWhenMetadataOnSuccessWhenMetadataAlreadyExists() throws {
+        let product = StoreProduct.mock("product")
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: ProductRequestData(
+                productIdentifier: "stored_product",
+                paymentMode: nil,
+                currencyCode: "USD",
+                storeCountry: "US",
+                price: 9.99,
+                normalDuration: nil,
+                introDuration: nil,
+                introDurationType: nil,
+                introPrice: nil,
+                subscriptionGroup: nil,
+                discounts: nil
+            ),
+            transactionData: PurchasedTransactionData(),
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .revenueCat,
+            sdkOriginated: true
+        )
+
+        // Pre-store metadata (simulating it was stored from a previous purchase attempt)
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+
+        // Transaction is from queue (not purchase-initiated)
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+        self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+
+        // Metadata should be cleared on success even for queue-initiated transactions
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataTransactionId.value) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptFromQueueClearsExistingMetadataWhenMetadataOnFinishableErrorWhenMetadataAlreadyExists() throws {
+        let product = StoreProduct.mock("product")
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: ProductRequestData(
+                productIdentifier: "stored_product",
+                paymentMode: nil,
+                currencyCode: "USD",
+                storeCountry: "US",
+                price: 9.99,
+                normalDuration: nil,
+                introDuration: nil,
+                introDurationType: nil,
+                introPrice: nil,
+                subscriptionGroup: nil,
+                discounts: nil
+            ),
+            transactionData: PurchasedTransactionData(),
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .revenueCat,
+            sdkOriginated: true
+        )
+
+        // Pre-store metadata (simulating it was stored from a previous purchase attempt)
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+
+        // Transaction is from queue (not purchase-initiated)
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+
+        // Create a finishable error (4xx client error)
+        let error: NetworkError = .errorResponse(
+            ErrorResponse(
+                code: .badRequest,
+                originalCode: .init()
+            ),
+            .invalidRequest
+        )
+        let finishableError = BackendError.networkError(error)
+        self.backend.stubbedPostReceiptResult = .failure(finishableError)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beFailure())
+
+        // Metadata should be cleared on finishable error even for queue-initiated transactions
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == true
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 1
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataTransactionId.value) ==
+            self.mockTransaction.transactionIdentifier
+    }
+
+    func testPostReceiptDoesNotClearNewMetadataWhenCustomerInfoIsComputedOffline() throws {
+        let product = StoreProduct.mock("product")
+        let transactionData = PurchasedTransactionData()
+        let initiationSource = PostReceiptSource(isRestore: false, initiationSource: .purchase)
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+
+        // Return offline-computed CustomerInfo (server was down, so receipt wasn't actually processed)
+        let offlineCustomerInfo = Self.mockCustomerInfo.copy(with: .verifiedOnDevice, httpResponseOriginalSource: nil)
+        self.backend.stubbedPostReceiptResult = .success(offlineCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData, postReceiptSource: initiationSource)
+        expect(result).to(beSuccess())
+        expect(result.value?.isComputedOffline) == true
+
+        // Metadata should be stored for purchase-initiated transactions
+        expect(self.localTransactionMetadataStore.invokedStoreMetadata.value) == true
+
+        // But metadata should NOT be cleared because CustomerInfo was computed offline
+        // (server didn't process the transaction, so we need to keep metadata for retry)
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == false
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 0
+    }
+
+    func testPostReceiptDoesNotClearPreexistingMetadataWhenCustomerInfoIsComputedOffline() throws {
+        let product = StoreProduct.mock("product")
+        let storedMetadata = LocalTransactionMetadata(
+            transactionId: self.mockTransaction.transactionIdentifier,
+            productData: ProductRequestData(
+                productIdentifier: "stored_product",
+                paymentMode: nil,
+                currencyCode: "EUR",
+                storeCountry: "DE",
+                price: 19.99,
+                normalDuration: nil,
+                introDuration: nil,
+                introDurationType: nil,
+                introPrice: nil,
+                subscriptionGroup: nil,
+                discounts: nil
+            ),
+            transactionData: PurchasedTransactionData(
+                presentedOfferingContext: .init(offeringIdentifier: "stored_offering")
+            ),
+            encodedAppleReceipt: .receipt("test_receipt".asData),
+            originalPurchasesAreCompletedBy: .revenueCat,
+            sdkOriginated: true
+        )
+
+        // Pre-store metadata (simulating it was stored from a previous offline purchase attempt)
+        self.localTransactionMetadataStore.storeMetadata(
+            storedMetadata,
+            forTransactionId: self.mockTransaction.transactionIdentifier
+        )
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+
+        let transactionData = PurchasedTransactionData()
+
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
+
+        // Return offline-computed CustomerInfo (server still down)
+        let offlineCustomerInfo = Self.mockCustomerInfo.copy(with: .verifiedOnDevice, httpResponseOriginalSource: nil)
+        self.backend.stubbedPostReceiptResult = .success(offlineCustomerInfo)
+
+        let result = try self.handleTransaction(transactionData)
+        expect(result).to(beSuccess())
+        expect(result.value?.isComputedOffline) == true
+
+        // Metadata should NOT be stored again (already exists)
+        expect(self.localTransactionMetadataStore.invokedStoreMetadataCount.value) == 1
+
+        // Metadata should NOT be cleared because CustomerInfo was computed offline
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadata.value) == false
+        expect(self.localTransactionMetadataStore.invokedRemoveMetadataCount.value) == 0
+
+        // Verify the stored metadata was used in the request
+        expect(
+            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext?.offeringIdentifier
+        ) == "stored_offering"
+        expect(self.backend.invokedPostReceiptDataParameters?.productData?.currencyCode) == "EUR"
+    }
 
     // MARK: - postRemainingCachedTransactionMetadata tests
 

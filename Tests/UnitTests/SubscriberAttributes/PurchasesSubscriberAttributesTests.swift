@@ -64,6 +64,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var userDefaultsSuiteName: String!
 
     var purchases: Purchases!
+    var purchasesOrchestrator: PurchasesOrchestrator!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
@@ -158,6 +159,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
 
         self.purchases?.delegate = nil
         self.purchases = nil
+        self.purchasesOrchestrator = nil
         if let suiteName = self.userDefaultsSuiteName {
             self.userDefaults?.removePersistentDomain(forName: suiteName)
             self.userDefaults?.removeSuite(named: suiteName)
@@ -234,6 +236,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
                               currentConfiguration: nil
         )
         purchasesOrchestrator.delegate = purchases
+        self.purchasesOrchestrator = purchasesOrchestrator
         purchases!.delegate = purchasesDelegate
         Purchases.setDefaultInstance(purchases!)
     }
@@ -1046,6 +1049,104 @@ class PurchasesSubscriberAttributesTests: TestCase {
     }
 
     // MARK: Post receipt with attributes
+
+    func testPostReceiptMarksSubscriberAttributesSyncedIfBackendSuccessful() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        setupPurchases()
+        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
+        self.mockBackend.stubbedPostReceiptResult = .success(try XCTUnwrap(CustomerInfo(testData: emptyCustomerInfoData)))
+
+        let transaction = MockStoreTransaction(productIdentifier: "com.product.id1")
+        try await self.deliverPurchasedTransaction(transaction)
+
+        expect(self.mockBackend.invokedPostReceiptData).to(beTrue())
+        await expect(transaction.finishInvoked).toEventually(beTrue())
+        await expect(self.mockSubscriberAttributesManager.invokedMarkAttributes).toEventually(beTrue())
+        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.syncedAttributes) == mockAttributes
+        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.appUserID) ==
+        self.mockIdentityManager.currentAppUserID
+    }
+
+    func testPostReceiptMarksSubscriberAttributesSyncedIfBackendSuccessfullySynced() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        setupPurchases()
+        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
+        self.mockBackend.stubbedPostReceiptResult = .failure(
+            .networkError(.errorResponse(
+                .init(code: .invalidAPIKey,
+                      originalCode: BackendErrorCode.invalidAPIKey.rawValue,
+                      message: "Invalid credentials"),
+                400
+            ))
+        )
+
+        try? await self.deliverPurchasedTransaction(MockStoreTransaction(productIdentifier: "com.product.id1"))
+
+        expect(self.mockBackend.invokedPostReceiptData).to(beTrue())
+        await expect(self.mockSubscriberAttributesManager.invokedMarkAttributes).toEventually(beTrue())
+        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.syncedAttributes) == mockAttributes
+        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.appUserID) ==
+        mockIdentityManager.currentAppUserID
+    }
+
+    @available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *)
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    func testPostReceiptMarksAdServicesTokenSyncedIfBackendSuccessfullySynced() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+        try AvailabilityChecks.skipIfTVOrWatchOSOrMacOS()
+
+        self.setupPurchases()
+
+        let token = "token"
+
+        self.mockAttributionFetcher.adServicesTokenToReturn = token
+        // using automaticAdServicesAttributionTokenCollection because enableAdServicesAttributionTokenCollection
+        // automatically posts the token independently of purchases, which would make this test a false positive
+        self.attribution.automaticAdServicesAttributionTokenCollection = true
+
+        self.mockBackend.stubbedPostReceiptResult = .success(try CustomerInfo(data: self.emptyCustomerInfoData))
+
+        try await self.deliverPurchasedTransaction(MockStoreTransaction(productIdentifier: "com.product.id1"))
+
+        expect(self.mockBackend.invokedPostReceiptData) == true
+        await expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSent).toEventually(beTrue())
+        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentCount) == 1
+        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentParameters) == (
+            [.adServices: token], self.mockIdentityManager.currentAppUserID
+        )
+    }
+
+    func testPostReceiptDoesntMarkSubscriberAttributesSyncedIfBackendNotSuccessfullySynced() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        setupPurchases()
+        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
+        self.mockBackend.stubbedPostReceiptResult = .failure(
+            .networkError(.errorResponse(
+                .init(code: .internalServerError,
+                      originalCode: BackendErrorCode.internalServerError.rawValue,
+                      message: "Error",
+                      attributeErrors: [:]),
+                .internalServerError)
+            )
+        )
+
+        try? await self.deliverPurchasedTransaction(MockStoreTransaction(productIdentifier: "com.product.id1"))
+
+        expect(self.mockBackend.invokedPostReceiptData).to(beTrue())
+        expect(self.mockSubscriberAttributesManager.invokedMarkAttributes) == false
+    }
+
+    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
+    private func deliverPurchasedTransaction(_ transaction: MockStoreTransaction) async throws {
+        try await self.purchasesOrchestrator.storeKit2TransactionListener(
+            StoreKit2TransactionListener(delegate: nil, diagnosticsTracker: nil),
+            updatedTransaction: transaction
+        )
+    }
 
     // MARK: - ATT consent status
 

@@ -23,6 +23,54 @@ class PurchasesRestoreTests: BasePurchasesTests {
         try super.setUpWithError()
 
         self.setupPurchases()
+        self.mockTransactionFetcher.stubbedFirstVerifiedTransaction = StoreTransaction(MockStoreTransaction())
+    }
+
+    func testRestoringPurchasesPostsTheReceipt() {
+        self.purchases.restorePurchases()
+        expect(self.backend.postReceiptDataCalled).toEventually(beTrue())
+    }
+
+    func testRestoringPurchasesSetsIsRestore() {
+        self.purchases.restorePurchases()
+        expect(self.backend.postedIsRestore).toEventually(beTrue())
+    }
+
+    func testRestoringPurchasesSetsIsRestoreForAnon() {
+        Purchases.clearSingleton()
+        self.setupAnonPurchases()
+
+        self.purchases.restorePurchases()
+
+        expect(self.backend.postedIsRestore).toEventually(beTrue())
+    }
+
+    func testRestoringPurchasesCallsSuccessDelegateMethod() throws {
+        let customerInfo = try CustomerInfo(data: Self.emptyCustomerInfoData)
+        self.backend.postReceiptResult = .success(customerInfo)
+
+        let receivedCustomerInfo = waitUntilValue { completed in
+            self.purchases.restorePurchases { (info, _) in
+                completed(info)
+            }
+        }
+
+        expect(receivedCustomerInfo) === customerInfo
+    }
+
+    func testRestorePurchasesPassesErrorOnFailure() {
+        let error: BackendError = .missingAppUserID()
+
+        self.backend.postReceiptResult = .failure(error)
+        self.purchasesDelegate.customerInfo = nil
+
+        let receivedError = waitUntilValue { completed in
+            self.purchases.restorePurchases { (_, newError) in
+                completed(newError)
+            }
+        }
+
+        expect(receivedError).to(matchError(error.asPurchasesError))
     }
 
 }
@@ -75,6 +123,29 @@ class PurchasesRestoreTrackingTests: BasePurchasesTests {
         let callParams = calls[0]
         expect(callParams.errorCode).to(beNil())
         expect(callParams.errorMessage).to(beNil())
+        expect(callParams.responseTime).to(beGreaterThanOrEqualTo(0))
+    }
+
+    func testRestoringPurchasesTracksRestoreResultError() throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        self.mockTransactionFetcher.stubbedFirstVerifiedTransaction = StoreTransaction(MockStoreTransaction())
+        let error: BackendError = .missingAppUserID()
+
+        self.backend.postReceiptResult = .failure(error)
+
+        _ = waitUntilValue { completed in
+            self.purchases.restorePurchases { (_, error) in
+                completed(error as NSError?)
+            }
+        }
+
+        let mockDiagnosticsTracker = try self.mockDiagnosticsTracker
+        let calls = mockDiagnosticsTracker.trackedRestorePurchasesResultParams.value
+        expect(calls.count) == 1
+        let callParams = calls[0]
+        expect(callParams.errorCode) == ErrorCode.invalidAppUserIdError.rawValue
+        expect(callParams.errorMessage) == "The app user ID is not valid."
         expect(callParams.responseTime).to(beGreaterThanOrEqualTo(0))
     }
 

@@ -69,6 +69,38 @@ class PurchasesGetOfferingsTests: BasePurchasesTests {
         expect(self.mockOfflineEntitlementsManager.invokedUpdateProductsEntitlementsCacheIfStale) == false
     }
 
+    func testProductDataIsCachedForOfferings() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        self.setupPurchases()
+
+        self.mockOfferingsManager.stubbedOfferingsCompletionResult = .success(
+            try XCTUnwrap(self.offeringsFactory.createOfferings(from: [:],
+                                                                contents: .mockContents,
+                                                                loadedFromDiskCache: false))
+        )
+
+        let offerings = try await self.purchases.offerings()
+        let product = try XCTUnwrap(offerings["base"]?.monthly?.storeProduct)
+
+        // The purchase of that product arrives as a StoreKit 2 transaction update.
+        self.backend.postReceiptResult = .success(try XCTUnwrap(CustomerInfo(testData: Self.emptyCustomerInfoData)))
+        let transaction = MockStoreTransaction(productIdentifier: product.productIdentifier)
+        try await self.purchasesOrchestrator.storeKit2TransactionListener(
+            StoreKit2TransactionListener(delegate: nil, diagnosticsTracker: nil),
+            updatedTransaction: transaction
+        )
+
+        expect(self.backend.postReceiptDataCalled).to(beTrue())
+        expect(self.backend.postedReceiptData).toNot(beNil())
+
+        expect(self.backend.postedProductID) == product.productIdentifier
+        expect(self.backend.postedPrice) == product.price
+        expect(self.backend.postedCurrencyCode) == product.currencyCode
+
+        await expect(transaction.finishInvoked).toEventually(beTrue())
+    }
+
     func testCachedOfferingsEmptyByDefault() {
         self.setupPurchases()
 
