@@ -20,7 +20,6 @@ import StoreKit
 /// Fetches Apple products using the configured StoreKit version.
 class ProductsManager: NSObject, ProductsManagerType {
 
-    private let productsFetcherSK1: ProductsFetcherSK1
     private let diagnosticsTracker: DiagnosticsTrackerType?
     private let systemInfo: SystemInfo
     private let dateProvider: DateProvider
@@ -34,15 +33,13 @@ class ProductsManager: NSObject, ProductsManagerType {
     }
 
     init(
-        productsRequestFactory: ProductsRequestFactory = ProductsRequestFactory(),
         diagnosticsTracker: DiagnosticsTrackerType?,
         systemInfo: SystemInfo,
         requestTimeout: TimeInterval,
         installmentsInfoFactory: InstallmentsInfoFactoryType = InstallmentsInfoFactory(),
         dateProvider: DateProvider = DateProvider()
     ) {
-        self.productsFetcherSK1 = ProductsFetcherSK1(productsRequestFactory: productsRequestFactory,
-                                                     requestTimeout: requestTimeout)
+        self.requestTimeout = requestTimeout
         self.diagnosticsTracker = diagnosticsTracker
         self.systemInfo = systemInfo
         self.dateProvider = dateProvider
@@ -75,28 +72,16 @@ class ProductsManager: NSObject, ProductsManagerType {
                 }
             }
         } else {
-            self.sk1Products(withIdentifiers: identifiers) { result in
-                let notFoundProducts = identifiers.subtracting(result.value?.map(\.productIdentifier) ?? [])
-                self.trackProductsRequestIfNeeded(startTime,
-                                                  requestedProductIds: identifiers,
-                                                  notFoundProductIds: notFoundProducts,
-                                                  storeKitVersion: .storeKit1,
-                                                  error: result.error)
-                completion(result.map { Set($0.map(StoreProduct.from(product:))) })
-            }
+            completion(.failure(ErrorUtils.unsupportedError(message: "StoreKit 2 is not available")))
         }
     }
 
     // Product caching is owned by `CachingProductsManager`.
     func cache(_ product: StoreProductType) { }
 
-    func clearCache() {
-        self.productsFetcherSK1.clearCache()
-    }
+    func clearCache() { }
 
-    var requestTimeout: TimeInterval {
-        return self.productsFetcherSK1.requestTimeout
-    }
+    let requestTimeout: TimeInterval
 
 }
 
@@ -117,14 +102,6 @@ private extension ProductsManager {
                 throw ErrorUtils.storeProblemError(error: error)
             }
         }
-    }
-
-    func sk1Products(withIdentifiers identifiers: Set<String>,
-                     completion: @escaping (Result<Set<SK1StoreProduct>, PurchasesError>) -> Void) {
-        return self.productsFetcherSK1.products(
-            withIdentifiers: identifiers,
-            completion: completion
-        )
     }
 
     func trackProductsRequestIfNeeded(_ startTime: Date,

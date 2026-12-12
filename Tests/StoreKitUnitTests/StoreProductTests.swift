@@ -19,47 +19,6 @@ import XCTest
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class StoreProductTests: StoreKitConfigTestCase {
 
-    private var sk1Fetcher: ProductsFetcherSK1!
-
-    override func setUp() {
-        super.setUp()
-
-        self.sk1Fetcher = ProductsFetcherSK1(productsRequestFactory: ProductsRequestFactory(),
-                                             requestTimeout: Self.requestTimeout)
-    }
-
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    func testSK1AndSK2DetailsAreEquivalent() async throws {
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-
-        let productIdentifiers = Set([
-            "com.revenuecat.monthly_4.99.1_week_intro",
-            "com.revenuecat.annual_39.99.2_week_intro",
-            "lifetime"
-        ])
-        let sk1StoreProducts = try await self.sk1Fetcher.products(withIdentifiers: productIdentifiers)
-        let sk1StoreProductsByID = sk1StoreProducts.dictionaryWithKeys { $0.productIdentifier }
-
-        let sk2StoreProducts = try await ProductsFetcherSK2().products(identifiers: productIdentifiers)
-        let sk2StoreProductsByID = sk2StoreProducts.dictionaryWithKeys { $0.productIdentifier }
-
-        expect(sk1StoreProducts.count) == productIdentifiers.count
-        expect(sk1StoreProducts.count) == sk2StoreProducts.count
-
-        for sk1ProductID in sk1StoreProductsByID.keys {
-            let sk1Product = try XCTUnwrap(sk1StoreProductsByID[sk1ProductID])
-            let equivalentSK2Product = try XCTUnwrap(sk2StoreProductsByID[sk1ProductID])
-
-            expectEqualProducts(sk1Product, equivalentSK2Product)
-        }
-    }
-
-    func testSK1AndStoreProductDetailsAreEquivalent() async throws {
-        let product = try await self.sk1Fetcher.product(withIdentifier: Self.productID)
-
-        expectEqualProducts(product, StoreProduct.from(product: product))
-    }
-
     func testSK1DiscountWithNoLocale() throws {
         let discount = MockSKProductDiscountWithNoPriceLocale()
         discount.mockPrice = 2.0
@@ -82,67 +41,6 @@ class StoreProductTests: StoreKitConfigTestCase {
             .product(withIdentifier: Self.productID)
 
         expectEqualProducts(product, StoreProduct.from(product: product))
-    }
-
-    func testSk1DetailsWrapsCorrectly() throws {
-        var result: Result<Set<SK1StoreProduct>, PurchasesError>!
-
-        self.sk1Fetcher.products(withIdentifiers: Set([Self.productID])) { products in
-            result = products
-        }
-
-        let timeout = Self.requestTimeout + 5
-        expect(result).toEventuallyNot(beNil(), timeout: timeout.nimbleInterval)
-
-        let products = try result.get()
-
-        let sk1Product = try XCTUnwrap(products.onlyElement)
-        let storeProduct = StoreProduct.from(product: sk1Product)
-
-        expect(storeProduct.sk1Product) === sk1Product.underlyingSK1Product
-
-        XCTAssertNil(storeProduct.testStoreProduct)
-
-        expect(storeProduct.id) == Self.productID
-        expect(storeProduct.productIdentifier) == Self.productID
-        expect(storeProduct.productCategory) == .subscription
-        expect(storeProduct.localizedDescription) == "Monthly subscription with a 1-week free trial"
-        expect(storeProduct.currencyCode) == "USD"
-        expect(storeProduct.price.description) == "4.99"
-        expect(storeProduct.priceDecimalNumber).to(beCloseTo(4.99))
-        expect(storeProduct.localizedPriceString) == "$4.99"
-        expect(storeProduct.isFamilyShareable) == true
-        expect(storeProduct.localizedTitle) == "Monthly Free Trial"
-        // open the StoreKit Config file as source code to see the expected value
-        expect(storeProduct.subscriptionGroupIdentifier) == "7096FF06"
-
-        expect(storeProduct.subscriptionPeriod?.unit) == .month
-        expect(storeProduct.subscriptionPeriod?.value) == 1
-
-        let intro = try XCTUnwrap(storeProduct.introductoryDiscount)
-
-        expect(intro.price) == 0.0
-        expect(intro.priceDecimalNumber) == 0.0
-        expect(intro.paymentMode) == .freeTrial
-        expect(intro.offerIdentifier).to(beNil())
-        expect(intro.subscriptionPeriod) == SubscriptionPeriod(value: 3, unit: .month)
-
-        let offers = try XCTUnwrap(storeProduct.discounts)
-        expect(offers).to(haveCount(2))
-
-        expect(offers[0].price) == 40.99
-        expect(offers[0].priceDecimalNumber).to(beCloseTo(40.99))
-        expect(offers[0].paymentMode) == .payUpFront
-        expect(offers[0].offerIdentifier) == "com.revenuecat.monthly_4.99.1_week_intro.year_discount"
-        expect(offers[0].subscriptionPeriod) == SubscriptionPeriod(value: 1, unit: .year)
-        expect(offers[0].numberOfPeriods) == 1
-
-        expect(offers[1].price) == 20.15
-        expect(offers[1].priceDecimalNumber).to(beCloseTo(20.15))
-        expect(offers[1].paymentMode) == .payAsYouGo
-        expect(offers[1].offerIdentifier) == "com.revenuecat.monthly_4.99.1_week_intro.pay_as_you_go"
-        expect(offers[1].subscriptionPeriod) == SubscriptionPeriod(value: 1, unit: .month)
-        expect(offers[1].numberOfPeriods) == 2
     }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -219,55 +117,6 @@ class StoreProductTests: StoreKitConfigTestCase {
         expect(storeProduct.localizedPriceString) == "$4.99"
     }
 
-    func testSk1PriceFormatterFormatsCorrectly() async throws {
-        let storeProduct = try await self.sk1Fetcher.product(withIdentifier: Self.productID)
-
-        let priceFormatter = try XCTUnwrap(storeProduct.priceFormatter)
-        let productPrice = storeProduct.price as NSNumber
-
-        expect(priceFormatter.string(from: productPrice)) == "$4.99"
-        expect(storeProduct.localizedPriceString) == "$4.99"
-    }
-
-    func testSk1PriceFormatterUsesCurrentStorefront() async throws {
-        try AvailabilityChecks.switchingStorefrontWithSKTestWorksOrSkipTest()
-        testSession.locale = Locale(identifier: "es_ES")
-        try await self.changeStorefront("ESP")
-
-        let sk1Fetcher = ProductsFetcherSK1(requestTimeout: Configuration.storeKitRequestTimeoutDefault)
-
-        var storeProduct = try await sk1Fetcher.product(withIdentifier: Self.productID)
-
-        // This formatter would normally get locale form user preferences
-        // but that's not possible to change in the tests so manually setting
-        var priceFormatter = try XCTUnwrap(storeProduct.priceFormatter)
-        priceFormatter.locale = Locale(identifier: "es_ES")
-
-        var productPrice = storeProduct.price as NSNumber
-
-        expect(priceFormatter.string(from: productPrice)) == "4,99 €"
-        expect(storeProduct.currencyCode) == "EUR"
-
-        testSession.locale = Locale(identifier: "en_EN")
-        try await self.changeStorefront("USA")
-
-        // Note: this test passes only because the cache is manually
-        // cleared. `ProductsFetcherSK1` does not detect Storefront
-        // changes to invalidate the cache. The changes are now managed by
-        // `StoreKit2StorefrontListenerDelegate`.
-        sk1Fetcher.clearCache()
-
-        storeProduct = try await sk1Fetcher.product(withIdentifier: Self.productID)
-
-        priceFormatter = try XCTUnwrap(storeProduct.priceFormatter)
-        priceFormatter.locale = Locale(identifier: "en_US")
-
-        productPrice = storeProduct.price as NSNumber
-
-        expect(priceFormatter.string(from: productPrice)) == "$4.99"
-        expect(storeProduct.currencyCode) == "USD"
-    }
-
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testSk2PriceFormatterReactsToStorefrontChanges() async throws {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
@@ -330,22 +179,6 @@ class StoreProductTests: StoreKitConfigTestCase {
 
         expect(priceFormatter.string(from: productPrice)) == "$4.99"
         expect(storeProduct.currencyCode) == "USD"
-    }
-
-    func testSK1ProductTypeDoesNotCrash() async throws {
-        let products = try await self.sk1Fetcher.products(withIdentifiers: [Self.productID])
-        let product = try XCTUnwrap(products.first)
-
-        // The value is undefined so we don't need to check it, just making sure this does not crash
-        _ = product.productType
-    }
-
-    func testSK1ProductCategory() async throws {
-        let subscription = try await self.sk1Fetcher.product(withIdentifier: Self.productID)
-        let nonSubscription = try await self.sk1Fetcher.product(withIdentifier: Self.nonConsumableProductId)
-
-        expect(subscription.productCategory) == .subscription
-        expect(nonSubscription.productCategory) == .nonSubscription
     }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -489,15 +322,6 @@ class StoreProductTests: StoreKitConfigTestCase {
         // Verify warning is only logged when calling method.
         expect(product.productType) == .defaultType
         self.logger.verifyMessageWasLogged(Strings.storeKit.sk1_no_known_product_type, level: .debug)
-    }
-
-    func testPricePerPeriod() async throws {
-        let sk1Fetcher = ProductsFetcherSK1(requestTimeout: Configuration.storeKitRequestTimeoutDefault)
-
-        let storeProduct = try await sk1Fetcher.product(withIdentifier: Self.productID)
-        expect(storeProduct.localizedPricePerWeek) == "$1.14"
-        expect(storeProduct.localizedPricePerMonth) == "$4.99"
-        expect(storeProduct.localizedPricePerYear) == "$59.88"
     }
 
     func testPricePerPeriodRounding() async throws {

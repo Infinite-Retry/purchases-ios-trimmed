@@ -20,9 +20,7 @@ import XCTest
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class TrialOrIntroPriceEligibilityCheckerSimulatedStoreTests: StoreKitConfigTestCase {
 
-    private var receiptFetcher: MockReceiptFetcher!
     private var trialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityChecker!
-    private var mockIntroEligibilityCalculator: MockIntroEligibilityCalculator!
     private let mockBackend = MockBackend()
     private var mockOfferingsAPI: MockOfferingsAPI!
     private var mockProductsManager: MockProductsManager!
@@ -38,21 +36,16 @@ class TrialOrIntroPriceEligibilityCheckerSimulatedStoreTests: StoreKitConfigTest
                                              storeKitVersion: storeKitVersion)
         self.mockSystemInfo.stubbedApiKeyValidationResult = .simulatedStore
 
-        self.receiptFetcher = MockReceiptFetcher(requestFetcher: MockRequestFetcher(), systemInfo: mockSystemInfo)
         self.mockProductsManager = MockProductsManager(diagnosticsTracker: nil,
                                                        systemInfo: mockSystemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
         self.cachingManager = CachingProductsManager(manager: self.mockProductsManager)
-        self.mockIntroEligibilityCalculator = MockIntroEligibilityCalculator(productsManager: mockProductsManager,
-                                                                             receiptParser: MockReceiptParser())
 
         self.mockOfferingsAPI = try XCTUnwrap(self.mockBackend.offerings as? MockOfferingsAPI)
         let mockOperationDispatcher = MockOperationDispatcher()
         let userProvider = MockCurrentUserProvider(mockAppUserID: "app_user")
         self.trialOrIntroPriceEligibilityChecker = TrialOrIntroPriceEligibilityChecker(
             systemInfo: self.mockSystemInfo,
-            receiptFetcher: self.receiptFetcher,
-            introEligibilityCalculator: self.mockIntroEligibilityCalculator,
             backend: self.mockBackend,
             currentUserProvider: userProvider,
             operationDispatcher: mockOperationDispatcher,
@@ -162,19 +155,6 @@ class TrialOrIntroPriceEligibilityCheckerSimulatedStoreTests: StoreKitConfigTest
         expect(eligibilities[unknownProductID]?.status) == .unknown
     }
 
-    func testSimulatedStoreDoesNotCheckEligibilityThroughStoreKitOrBackend() async throws {
-        try setupSimulatedStore(storeKitVersion: .storeKit2)
-        stubProducts()
-
-        let productIdentifiers: Set<String> = [Self.productWithFreeTrialID]
-
-        _ = await self.trialOrIntroPriceEligibilityChecker.checkEligibility(productIdentifiers: productIdentifiers)
-
-        expect(self.receiptFetcher.receiptDataCalled) == false
-        expect(self.mockIntroEligibilityCalculator.invokedCheckTrialOrIntroDiscountEligibility) == false
-        expect(self.mockOfferingsAPI.invokedGetIntroEligibility) == false
-    }
-
     func testSimulatedStoreSharesCachedProductsWithEligibilityWhenSK1IsConfigured() async throws {
         try await self.verifySharingCachedProducts(storeKitVersion: .storeKit1)
     }
@@ -229,8 +209,6 @@ private extension TrialOrIntroPriceEligibilityCheckerSimulatedStoreTests {
         self.cachingManager.clearCache()
         _ = await self.trialOrIntroPriceEligibilityChecker.checkEligibility(productIdentifiers: identifiers)
         expect(self.mockProductsManager.invokedProductsCount) == 2
-        expect(self.receiptFetcher.receiptDataCalled) == false
-        expect(self.mockOfferingsAPI.invokedGetIntroEligibility) == false
     }
 
 }

@@ -28,7 +28,6 @@ enum ReceiptStrings {
     case parsing_receipt
     case refreshing_empty_receipt
     case unable_to_load_receipt(Error)
-    case posting_receipt(AppleReceipt, initiationSource: String)
     case posting_jws(String, initiationSource: String)
     case posting_sk2_receipt(String, initiationSource: String)
     case receipt_subscription_purchase_equals_expiration(
@@ -36,7 +35,6 @@ enum ReceiptStrings {
         purchase: Date,
         expiration: Date?
     )
-    case local_receipt_missing_purchase(AppleReceipt, forProductIdentifier: String)
     case retrying_receipt_fetch_after(sleepDuration: TimeInterval)
     case error_validating_bundle_signature
 
@@ -89,10 +87,6 @@ extension ReceiptStrings: LogMessage {
             return "Unable to load receipt, ensure you are logged in to a valid Apple account.\n" +
             "Error: \(error)"
 
-        case let .posting_receipt(receipt, initiationSource):
-            return "Posting receipt (source: '\(initiationSource)') (note: the contents might not be up-to-date, " +
-            "but it will be refreshed with Apple's servers):\n\(receipt.debugDescription)"
-
         case let .posting_jws(token, initiationSource):
             return "Posting JWS token (source: '\(initiationSource)'):\n\(token)"
 
@@ -106,10 +100,6 @@ extension ReceiptStrings: LogMessage {
         ):
             return "Receipt for product '\(productIdentifier)' has the same purchase (\(purchase)) " +
             "and expiration (\(expiration?.description ?? "")) dates. This is likely a StoreKit bug."
-
-        case let .local_receipt_missing_purchase(receipt, productIdentifier):
-            return "Local receipt is still missing purchase for '\(productIdentifier)': \n" +
-            "\((try? receipt.prettyPrintedJSON) ?? "<null>")"
 
         case let .retrying_receipt_fetch_after(sleepDuration):
             return String(format: "Retrying receipt fetch after %2.f seconds", sleepDuration)

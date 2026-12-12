@@ -18,11 +18,9 @@ import XCTest
 
 class PurchasesSubscriberAttributesTests: TestCase {
 
-    var mockReceiptFetcher: MockReceiptFetcher!
-    let mockRequestFetcher = MockRequestFetcher()
     var mockProductsManager: MockProductsManager!
     let mockBackend = MockBackend()
-    let mockStoreKit1Wrapper = MockStoreKit1Wrapper()
+    let mockPaymentQueueWrapper = MockPaymentQueueWrapper()
     let mockSimulatedStorePurchaseHandler = MockSimulatedStorePurchaseHandler()
     let mockNotificationCenter = MockNotificationCenter()
     var userDefaults: UserDefaults! = nil
@@ -36,12 +34,9 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var mockAttributes: [String: SubscriberAttribute]!
     var systemInfo: MockSystemInfo!
     var clock: TestClock!
-    var mockReceiptParser: MockReceiptParser!
     var mockAttributionFetcher: MockAttributionFetcher!
     var mockAttributionPoster: AttributionPoster!
-    var mockTransactionsManager: MockTransactionsManager!
     var mockOperationDispatcher: MockOperationDispatcher!
-    var mockIntroEligibilityCalculator: MockIntroEligibilityCalculator!
     var mockVirtualCurrencyManager: MockVirtualCurrencyManager!
     var transactionPoster: TransactionPoster!
 
@@ -93,12 +88,9 @@ class PurchasesSubscriberAttributesTests: TestCase {
             subscriberAttributeWeight.key: subscriberAttributeWeight
         ]
         self.mockOperationDispatcher = MockOperationDispatcher()
-        self.mockReceiptParser = MockReceiptParser()
         self.mockProductsManager = MockProductsManager(diagnosticsTracker: nil,
                                                        systemInfo: systemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
-        self.mockIntroEligibilityCalculator = MockIntroEligibilityCalculator(productsManager: mockProductsManager,
-                                                                             receiptParser: mockReceiptParser)
 
         self.mockVirtualCurrencyManager = MockVirtualCurrencyManager()
         let platformInfo = Purchases.PlatformInfo(flavor: "iOS", version: "3.2.1")
@@ -128,14 +120,9 @@ class PurchasesSubscriberAttributesTests: TestCase {
         self.mockOfflineEntitlementsManager = MockOfflineEntitlementsManager()
         self.mockPurchasedProductsFetcher = MockPurchasedProductsFetcher()
         self.mockTransactionFetcher = MockStoreKit2TransactionFetcher()
-        self.mockReceiptFetcher = MockReceiptFetcher(
-            requestFetcher: self.mockRequestFetcher,
-            systemInfo: systemInfoAttribution
-        )
 
         self.transactionPoster = TransactionPoster(
             productsManager: self.mockProductsManager,
-            receiptFetcher: self.mockReceiptFetcher,
             transactionFetcher: self.mockTransactionFetcher,
             backend: self.mockBackend,
             paymentQueueWrapper: self.paymentQueueWrapper,
@@ -164,7 +151,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
         self.mockBeginRefundRequestHelper = MockBeginRefundRequestHelper(systemInfo: systemInfo,
                                                                          customerInfoManager: customerInfoManager,
                                                                          currentUserProvider: mockIdentityManager)
-        self.mockTransactionsManager = MockTransactionsManager(receiptParser: mockReceiptParser)
         self.mockStoreMessagesHelper = .init()
         self.mockWinBackOfferEligibilityCalculator = MockWinBackOfferEligibilityCalculator()
         self.storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: systemInfo)
@@ -194,14 +180,11 @@ class PurchasesSubscriberAttributesTests: TestCase {
             systemInfo: self.systemInfo,
             subscriberAttributes: attributes,
             operationDispatcher: self.mockOperationDispatcher,
-            receiptFetcher: self.mockReceiptFetcher,
-            receiptParser: self.mockReceiptParser,
             transactionFetcher: self.mockTransactionFetcher,
             customerInfoManager: self.customerInfoManager,
             backend: self.mockBackend,
             transactionPoster: self.transactionPoster,
             currentUserProvider: self.mockIdentityManager,
-            transactionsManager: self.mockTransactionsManager,
             deviceCache: self.mockDeviceCache,
             offeringsManager: self.mockOfferingsManager,
             manageSubscriptionsHelper: self.mockManageSubsHelper,
@@ -212,8 +195,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
             storeKit2ProductPurchaser: self.storeKit2ProductPurchaser)
         let trialOrIntroductoryPriceEligibilityChecker = TrialOrIntroPriceEligibilityChecker(
             systemInfo: systemInfo,
-            receiptFetcher: mockReceiptFetcher,
-            introEligibilityCalculator: mockIntroEligibilityCalculator,
             backend: mockBackend,
             currentUserProvider: mockIdentityManager,
             operationDispatcher: mockOperationDispatcher,
@@ -233,12 +214,10 @@ class PurchasesSubscriberAttributesTests: TestCase {
             transactionPoster: self.transactionPoster
         )
         purchases = Purchases(appUserID: mockIdentityManager.currentAppUserID,
-                              requestFetcher: mockRequestFetcher,
-                              receiptFetcher: mockReceiptFetcher,
                               attributionFetcher: mockAttributionFetcher,
                               attributionPoster: mockAttributionPoster,
                               backend: mockBackend,
-                              paymentQueueWrapper: .left(self.mockStoreKit1Wrapper),
+                              paymentQueueWrapper: self.mockPaymentQueueWrapper,
                               userDefaults: .computeDefault(),
                               notificationCenter: mockNotificationCenter,
                               systemInfo: systemInfo,
@@ -273,8 +252,8 @@ class PurchasesSubscriberAttributesTests: TestCase {
         Purchases.setDefaultInstance(purchases!)
     }
 
-    private var paymentQueueWrapper: EitherPaymentQueueWrapper {
-        return .left(self.mockStoreKit1Wrapper)
+    private var paymentQueueWrapper: PaymentQueueWrapper {
+        return self.mockPaymentQueueWrapper
     }
 
     // MARK: Notifications
@@ -1081,130 +1060,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
     }
 
     // MARK: Post receipt with attributes
-
-    func testPostReceiptMarksSubscriberAttributesSyncedIfBackendSuccessful() {
-        setupPurchases()
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id1"))
-        self.purchases?.purchase(product: product) { (_, _, _, _) in }
-        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
-
-        let transaction = MockTransaction()
-        transaction.mockPayment = self.mockStoreKit1Wrapper.payment!
-
-        transaction.mockState = SKPaymentTransactionState.purchasing
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        self.mockBackend.stubbedPostReceiptResult = .success(CustomerInfo(testData: emptyCustomerInfoData)!)
-
-        transaction.mockState = SKPaymentTransactionState.purchased
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        expect(self.mockBackend.invokedPostReceiptData).to(beTrue())
-        expect(self.mockStoreKit1Wrapper.finishCalled).toEventually(beTrue())
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributes).toEventually(beTrue())
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.syncedAttributes) == mockAttributes
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.appUserID) ==
-        self.mockIdentityManager.currentAppUserID
-    }
-
-    func testPostReceiptMarksSubscriberAttributesSyncedIfBackendSuccessfullySynced() {
-        setupPurchases()
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id1"))
-        self.purchases?.purchase(product: product) { (_, _, _, _) in }
-        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
-
-        let transaction = MockTransaction()
-        transaction.mockPayment = self.mockStoreKit1Wrapper.payment!
-
-        transaction.mockState = SKPaymentTransactionState.purchasing
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        self.mockBackend.stubbedPostReceiptResult = .failure(
-            .networkError(.errorResponse(
-                .init(code: .invalidAPIKey,
-                      originalCode: BackendErrorCode.invalidAPIKey.rawValue,
-                      message: "Invalid credentials"),
-                400
-            ))
-        )
-
-        transaction.mockState = SKPaymentTransactionState.purchased
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        expect(self.mockBackend.invokedPostReceiptData).toEventually(beTrue())
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributes).toEventually(beTrue())
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.syncedAttributes) == mockAttributes
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributesParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    @available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *)
-    @available(tvOS, unavailable)
-    @available(watchOS, unavailable)
-    func testPostReceiptMarksAdServicesTokenSyncedIfBackendSuccessfullySynced() throws {
-        try AvailabilityChecks.iOS14_3APIAvailableOrSkipTest()
-        try AvailabilityChecks.skipIfTVOrWatchOSOrMacOS()
-
-        self.setupPurchases()
-
-        let token = "token"
-
-        self.mockAttributionFetcher.adServicesTokenToReturn = token
-        // using automaticAdServicesAttributionTokenCollection because enableAdServicesAttributionTokenCollection
-        // automatically posts the token independently of purchases, which would make this test a false positive
-        self.attribution.automaticAdServicesAttributionTokenCollection = true
-
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id1"))
-        self.purchases.purchase(product: product) { (_, _, _, _) in }
-
-        let transaction = MockTransaction()
-        transaction.mockPayment = self.mockStoreKit1Wrapper.payment!
-        transaction.mockState = .purchasing
-
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        self.mockBackend.stubbedPostReceiptResult = .success(try CustomerInfo(data: self.emptyCustomerInfoData))
-
-        transaction.mockState = .purchased
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        expect(self.mockBackend.invokedPostReceiptData).toEventually(equal(true))
-        // we're not using completion blocks, so this isn't guaranteed to be checked after it gets set
-        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSent).toEventually(beTrue())
-        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentCount) == 1
-        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentParameters) == (
-            [.adServices: token], self.mockIdentityManager.currentAppUserID
-        )
-    }
-
-    func testPostReceiptDoesntMarkSubscriberAttributesSyncedIfBackendNotSuccessfullySynced() {
-        setupPurchases()
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id1"))
-        self.purchases?.purchase(product: product) { (_, _, _, _) in }
-        mockSubscriberAttributesManager.stubbedUnsyncedAttributesByKeyResult = mockAttributes
-
-        let transaction = MockTransaction()
-        transaction.mockPayment = self.mockStoreKit1Wrapper.payment!
-
-        transaction.mockState = SKPaymentTransactionState.purchasing
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        self.mockBackend.stubbedPostReceiptResult = .failure(
-            .networkError(.errorResponse(
-                .init(code: .internalServerError,
-                      originalCode: BackendErrorCode.internalServerError.rawValue,
-                      message: "Error",
-                      attributeErrors: [:]),
-                .internalServerError)
-            )
-        )
-
-        transaction.mockState = SKPaymentTransactionState.purchased
-        self.mockStoreKit1Wrapper.delegate?.storeKit1Wrapper(self.mockStoreKit1Wrapper, updatedTransaction: transaction)
-
-        expect(self.mockBackend.invokedPostReceiptData).to(beTrue())
-        expect(self.mockSubscriberAttributesManager.invokedMarkAttributes) == false
-    }
 
     // MARK: - ATT consent status
 

@@ -105,26 +105,23 @@ protocol TransactionPosterType: AnyObject, Sendable {
 final class TransactionPoster: TransactionPosterType {
 
     private let productsManager: ProductsManagerType
-    private let receiptFetcher: ReceiptFetcher
     private let transactionFetcher: StoreKit2TransactionFetcherType
     private let backend: Backend
-    private let paymentQueueWrapper: EitherPaymentQueueWrapper
+    private let paymentQueueWrapper: PaymentQueueWrapper
     private let systemInfo: SystemInfo
     private let operationDispatcher: OperationDispatcher
     private let localTransactionMetadataStore: LocalTransactionMetadataStoreType
 
     init(
         productsManager: ProductsManagerType,
-        receiptFetcher: ReceiptFetcher,
         transactionFetcher: StoreKit2TransactionFetcherType,
         backend: Backend,
-        paymentQueueWrapper: EitherPaymentQueueWrapper,
+        paymentQueueWrapper: PaymentQueueWrapper,
         systemInfo: SystemInfo,
         operationDispatcher: OperationDispatcher,
         localTransactionMetadataStore: LocalTransactionMetadataStoreType
     ) {
         self.productsManager = productsManager
-        self.receiptFetcher = receiptFetcher
         self.transactionFetcher = transactionFetcher
         self.backend = backend
         self.paymentQueueWrapper = paymentQueueWrapper
@@ -245,7 +242,7 @@ final class TransactionPoster: TransactionPosterType {
 
         Logger.purchase(Strings.purchase.finishing_transaction(transaction))
 
-        transaction.finish(self.paymentQueueWrapper.paymentQueueWrapperType, completion: complete)
+        transaction.finish(self.paymentQueueWrapper, completion: complete)
     }
 
     static func shouldFinish(
@@ -448,15 +445,7 @@ extension TransactionPoster {
                 completion(.success(.jws(jwsRepresentation)))
             }
         } else {
-            self.receiptFetcher.receiptData(
-                refreshPolicy: self.refreshRequestPolicy(forProductIdentifier: transaction.productIdentifier)
-            ) { receiptData, receiptURL in
-                if let receiptData = receiptData, !receiptData.isEmpty {
-                    completion(.success(.receipt(receiptData)))
-                } else {
-                    completion(.failure(BackendError.missingReceiptFile(receiptURL)))
-                }
-            }
+            completion(.failure(BackendError.missingReceiptFile(nil)))
         }
     }
 
@@ -567,40 +556,6 @@ private extension TransactionPoster {
     var finishTransactions: Bool {
         self.systemInfo.finishTransactions
     }
-
-}
-
-// MARK: - Receipt refreshing
-
-extension TransactionPoster {
-
-    private func refreshRequestPolicy(forProductIdentifier productIdentifier: String) -> ReceiptRefreshPolicy {
-        if self.systemInfo.dangerousSettings.internalSettings.enableReceiptFetchRetry {
-            return .retryUntilProductIsFound(productIdentifier: productIdentifier,
-                                             maximumRetries: Self.receiptRetryCount,
-                                             sleepDuration: Self.receiptRetrySleepDuration)
-        } else {
-            // See https://github.com/RevenueCat/purchases-ios/pull/2245 and
-            // https://github.com/RevenueCat/purchases-ios/issues/2260
-            // - Release or production builds:
-            //      We don't _want_ to always refresh receipts to avoid throttling errors
-            //      We don't _need_ to because the receipt will be refreshed by the backend using /verifyReceipt
-            // - Debug and sandbox builds (potentially using StoreKit config files):
-            //      We need to always refresh the receipt because the backend does not use /verifyReceipt
-            //          when it was generated locally with SK config files.
-
-            #if DEBUG
-            return self.systemInfo.isSandbox
-            ? .always
-            : .onlyIfEmpty
-            #else
-            return .onlyIfEmpty
-            #endif
-        }
-    }
-
-    static let receiptRetryCount: Int = 3
-    static let receiptRetrySleepDuration: DispatchTimeInterval = .seconds(5)
 
 }
 

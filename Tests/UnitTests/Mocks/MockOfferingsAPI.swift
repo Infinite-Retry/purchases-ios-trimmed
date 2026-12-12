@@ -17,26 +17,6 @@ import Foundation
 // swiftlint:disable line_length large_tuple
 class MockOfferingsAPI: OfferingsAPI {
 
-    var invokedGetIntroEligibility = false
-    var invokedGetIntroEligibilityCount = 0
-    var invokedGetIntroEligibilityParameters: (appUserID: String?, receiptData: Data?, productIdentifiers: Set<String>?, completion: OfferingsAPI.IntroEligibilityResponseHandler?)?
-    var invokedGetIntroEligibilityParametersList = [(appUserID: String?,
-                                                     receiptData: Data?,
-                                                     productIdentifiers: Set<String>?,
-                                                     completion: OfferingsAPI.IntroEligibilityResponseHandler?)]()
-    var stubbedGetIntroEligibilityCompletionResult: (eligibilities: [String: IntroEligibility], error: BackendError?)?
-
-    override func getIntroEligibility(appUserID: String,
-                                      receiptData: Data,
-                                      productIdentifiers: Set<String>,
-                                      completion: @escaping IntroEligibilityResponseHandler) {
-        self.invokedGetIntroEligibility = true
-        self.invokedGetIntroEligibilityCount += 1
-        self.invokedGetIntroEligibilityParameters = (appUserID, receiptData, productIdentifiers, completion)
-        self.invokedGetIntroEligibilityParametersList.append((appUserID, receiptData, productIdentifiers, completion))
-        completion(self.stubbedGetIntroEligibilityCompletionResult?.eligibilities ?? [:], self.stubbedGetIntroEligibilityCompletionResult?.error)
-    }
-
     var invokedGetOfferingsForAppUserID = false
     var invokedGetOfferingsForAppUserIDCount = 0
     var invokedGetOfferingsForAppUserIDParameters: (appUserID: String?,

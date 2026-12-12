@@ -61,10 +61,7 @@ extension StoreKitVersion {
 
     /// - Returns: `true` if and only if SK2 is enabled and it's available.
     var isStoreKit2EnabledAndAvailable: Bool {
-        switch self {
-        case .storeKit1: return false
-        case .storeKit2: return Self.isStoreKit2Available
-        }
+        return Self.isStoreKit2Available
     }
 
     /// Returns the effective version of StoreKit used.

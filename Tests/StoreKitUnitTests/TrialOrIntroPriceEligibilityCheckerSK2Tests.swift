@@ -20,9 +20,7 @@ import XCTest
 // swiftlint:disable:next type_name
 class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
 
-    var receiptFetcher: MockReceiptFetcher!
     var trialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityChecker!
-    var mockIntroEligibilityCalculator: MockIntroEligibilityCalculator!
     var mockBackend: MockBackend!
     var mockProductsManager: MockProductsManager!
     var mockSystemInfo: MockSystemInfo!
@@ -71,15 +69,12 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
                                         finishTransactions: true,
                                         storeKitVersion: .storeKit2)
 
-        receiptFetcher = MockReceiptFetcher(requestFetcher: MockRequestFetcher(), systemInfo: mockSystemInfo)
         mockProductsManager = MockProductsManager(
             diagnosticsTracker: nil,
             systemInfo: mockSystemInfo,
             requestTimeout: Configuration.storeKitRequestTimeoutDefault
         )
         mockProductsManager.fetchProductsFromStoreKit = true
-        mockIntroEligibilityCalculator = MockIntroEligibilityCalculator(productsManager: mockProductsManager,
-                                                                        receiptParser: MockReceiptParser())
         mockBackend = MockBackend()
         self.mockOperationDispatcher = MockOperationDispatcher()
         let currentUserProvider = MockCurrentUserProvider(mockAppUserID: "app_user")
@@ -93,8 +88,6 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
         self.groupEligibilityCache = .init()
         trialOrIntroPriceEligibilityChecker = TrialOrIntroPriceEligibilityChecker(
             systemInfo: mockSystemInfo,
-            receiptFetcher: receiptFetcher,
-            introEligibilityCalculator: mockIntroEligibilityCalculator,
             backend: mockBackend,
             currentUserProvider: currentUserProvider,
             operationDispatcher: mockOperationDispatcher,
@@ -766,8 +759,8 @@ private extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
 
     func makePriorityRecordingChecker() -> PriorityRecordingSK2EligibilityChecker {
         return PriorityRecordingSK2EligibilityChecker(
-            systemInfo: self.mockSystemInfo, receiptFetcher: self.receiptFetcher,
-            introEligibilityCalculator: self.mockIntroEligibilityCalculator, backend: self.mockBackend,
+            systemInfo: self.mockSystemInfo,
+            backend: self.mockBackend,
             currentUserProvider: MockCurrentUserProvider(mockAppUserID: "app_user"),
             operationDispatcher: self.mockOperationDispatcher, productsManager: self.mockProductsManager,
             diagnosticsTracker: self.diagnosticsTracker, groupEligibilityCache: self.groupEligibilityCache

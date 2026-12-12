@@ -143,35 +143,6 @@ final class ReceiptStringsTests: TestCase {
         expect(subject.description).to(equal(expectedDescription))
     }
 
-    func testPostingReceipt() {
-        let receipt = AppleReceipt(
-            environment: .unknown,
-            bundleId: "bundleId",
-            applicationVersion: "applicationVersion",
-            originalApplicationVersion: nil,
-            opaqueValue: Data(),
-            sha1Hash: Data(),
-            creationDate: Date.distantPast,
-            expirationDate: nil,
-            inAppPurchases: []
-        )
-        let subject = ReceiptStrings
-            .posting_receipt(
-                receipt,
-                initiationSource: "initiationSource"
-            )
-        let expectedDescriptionPrefix = "Posting receipt (source: 'initiationSource') " +
-        "(note: the contents might not be up-to-date, " +
-        "but it will be refreshed with Apple's servers):"
-
-        // The full `debugDescription` of `AppleReceipt` is not asserted against
-        // because the conformance to `CustomDebugStringConvertible` has an internal
-        // implementation of `try? self.encodedJSON`, which does not print the JSON
-        // deterministically.
-        expect(subject.category).to(equal("receipt"))
-        expect(subject.description.hasPrefix(expectedDescriptionPrefix)).to(beTrue())
-    }
-
     func testPostingJWS() {
         let subject = ReceiptStrings
             .posting_jws(
@@ -210,33 +181,6 @@ final class ReceiptStringsTests: TestCase {
 
         expect(subject.category).to(equal("receipt"))
         expect(subject.description).to(equal(expectedDescription))
-    }
-
-    func testLocalReceiptMissingPurchase() {
-        let receipt = AppleReceipt(
-            environment: .unknown,
-            bundleId: "bundleId",
-            applicationVersion: "applicationVersion",
-            originalApplicationVersion: nil,
-            opaqueValue: Data(),
-            sha1Hash: Data(),
-            creationDate: Date.distantPast,
-            expirationDate: nil,
-            inAppPurchases: []
-        )
-        let subject = ReceiptStrings
-            .local_receipt_missing_purchase(
-                receipt,
-                forProductIdentifier: "productIdentifier"
-            )
-        let expectedDescriptionPrefix = "Local receipt is still missing purchase for 'productIdentifier':"
-
-        // The full `debugDescription` of `AppleReceipt` is not asserted against
-        // because the conformance to `CustomDebugStringConvertible` has an internal
-        // implementation of `try? self.encodedJSON`, which does not print the JSON
-        // deterministically.
-        expect(subject.category).to(equal("receipt"))
-        expect(subject.description.hasPrefix(expectedDescriptionPrefix)).to(beTrue())
     }
 
     func testRetryingReceiptFetchAfterDuration() {

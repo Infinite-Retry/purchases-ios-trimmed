@@ -28,7 +28,6 @@ class HTTPRequestTests: TestCase {
     private static let paths: [HTTPRequest.Path] = [
         .getCustomerInfo(appUserID: userID),
         .getOfferings(appUserID: userID),
-        .getIntroEligibility(appUserID: userID),
         .logIn,
         .postAttributionData(appUserID: userID),
         .postOfferForSigning,
@@ -78,7 +77,6 @@ class HTTPRequestTests: TestCase {
     private static let pathsWithUserID: [HTTPRequest.Path] = [
         .getCustomerInfo(appUserID: anonymousUser),
         .getOfferings(appUserID: anonymousUser),
-        .getIntroEligibility(appUserID: anonymousUser),
         .postAttributionData(appUserID: anonymousUser),
         .postSubscriberAttributes(appUserID: anonymousUser),
         .postAdServicesToken(appUserID: anonymousUser),
@@ -511,7 +509,6 @@ class HTTPRequestTests: TestCase {
     private static let iamPathComponentsByPath: [HTTPRequest.Path: String] = [
         .getCustomerInfo(appUserID: userID): "customer",
         .getOfferings(appUserID: userID): "customer/offerings",
-        .getIntroEligibility(appUserID: userID): "customer/intro_eligibility",
         .postAttributionData(appUserID: userID): "customer/attribution",
         .postOfferForSigning: "offers",
         .postReceiptData: "receipts",

@@ -19,22 +19,6 @@ import XCTest
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class ProductsManagerTests: StoreKitConfigTestCase {
 
-    func testFetchProductsWithIdentifiersSK1() throws {
-        let manager = self.createManager(storeKitVersion: .storeKit1)
-
-        let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
-        let receivedProducts = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
-            manager.products(withIdentifiers: Set([identifier]), completion: completed)
-        }
-
-        let unwrappedProducts = try XCTUnwrap(receivedProducts?.get())
-
-        let product = try XCTUnwrap(unwrappedProducts.onlyElement).product
-
-        expect(product).to(beAnInstanceOf(SK1StoreProduct.self))
-        expect(product.productIdentifier) == identifier
-    }
-
     func testFetchProductsWithIdentifiersSK2() throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
         guard #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) else {
@@ -59,10 +43,8 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     func testFetchProductsWithCompoundIdentifierOnlyRequestsStoreKitProductIdentifier() throws {
         try AvailabilityChecks.iOS264APIAvailableOrSkipTest()
 
-        let productsRequestFactory = MockProductsRequestFactory()
         let manager = self.createManager(
-            storeKitVersion: .storeKit2,
-            productsRequestFactory: productsRequestFactory
+            storeKitVersion: .storeKit2
         )
         self.logger.clearMessages()
 
@@ -95,10 +77,8 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     func testFetchProductsWithCompoundIdentifierWithBillingPlanDoesNotRequestProductOnUnsupportedOSVersions() throws {
         try AvailabilityChecks.iOS264APINotAvailableOrSkipTest()
 
-        let productsRequestFactory = MockProductsRequestFactory()
         let manager = self.createManager(
-            storeKitVersion: .storeKit2,
-            productsRequestFactory: productsRequestFactory
+            storeKitVersion: .storeKit2
         )
         self.logger.clearMessages()
 
@@ -114,7 +94,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
 
         let unwrappedProducts = try XCTUnwrap(receivedProducts?.get())
         expect(unwrappedProducts).to(beEmpty())
-        expect(productsRequestFactory.invokedRequest) == false
         if #available(iOS 16.0, *) {
             self.logger.verifyMessageWasLogged(
                 Strings.storeKit.sk2_billing_plans_are_unavailable_on_this_os_version(
@@ -145,40 +124,9 @@ class ProductsManagerTests: StoreKitConfigTestCase {
         }
     }
 
-    func testFetchProductsWithCompoundIdentifierWithBillingPlanDoesNotRequestProductWithStoreKit1() throws {
-        let productsRequestFactory = MockProductsRequestFactory()
-        let manager = self.createManager(
-            storeKitVersion: .storeKit1,
-            productsRequestFactory: productsRequestFactory
-        )
-        self.logger.clearMessages()
-
-        let compoundProductIdentifier = try XCTUnwrap(
-            CompoundProductIdentifier(compoundProductIdentifier: "com.revenuecat.subscription:monthly")
-        )
-        let receivedProducts = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
-            manager.products(
-                withIdentifiers: Set([compoundProductIdentifier.compoundProductIdentifier]),
-                completion: completed
-            )
-        }
-
-        let unwrappedProducts = try XCTUnwrap(receivedProducts?.get())
-        expect(unwrappedProducts).to(beEmpty())
-        expect(productsRequestFactory.invokedRequest) == false
-        self.logger.verifyMessageWasLogged(
-            Strings.storeKit.sk1_does_not_support_billing_plans(
-                compoundProductIdentifier: compoundProductIdentifier
-            ),
-            level: .warn
-        )
-    }
-
     func testFetchProductsWithInvalidCompoundIdentifiersLogsWarning() throws {
-        let productsRequestFactory = MockProductsRequestFactory()
         let manager = self.createManager(
-            storeKitVersion: .storeKit2,
-            productsRequestFactory: productsRequestFactory
+            storeKitVersion: .storeKit2
         )
         self.logger.clearMessages()
 
@@ -192,7 +140,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
 
         let unwrappedProducts = try XCTUnwrap(receivedProducts?.get())
         expect(unwrappedProducts).to(beEmpty())
-        expect(productsRequestFactory.invokedRequest) == false
 
         self.logger.verifyMessageWasLogged(
             regexPattern: "Invalid product identifiers were ignored: .*com\\.revenuecat\\.subscription:monthly:extra",
@@ -205,10 +152,8 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     }
 
     func testFetchProductsWithValidCompoundIdentifiersDoesNotLogWarning() throws {
-        let productsRequestFactory = MockProductsRequestFactory()
         let manager = self.createManager(
-            storeKitVersion: .storeKit2,
-            productsRequestFactory: productsRequestFactory
+            storeKitVersion: .storeKit2
         )
         self.logger.clearMessages()
 
@@ -225,34 +170,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
             message.level == .warn
                 && message.message.contains("Invalid product identifiers were ignored")
         })
-    }
-
-    func testClearCacheAfterStorefrontChangesSK1() async throws {
-        try AvailabilityChecks.switchingStorefrontWithSKTestWorksOrSkipTest()
-        let manager = self.createManager(storeKitVersion: .storeKit1)
-
-        let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
-        var receivedProducts: Set<StoreProduct>?
-
-        receivedProducts = try await manager.products(withIdentifiers: Set([identifier]))
-
-        expect(receivedProducts).notTo(beNil())
-        var unwrappedFirstProduct = try XCTUnwrap(receivedProducts?.first)
-        expect(unwrappedFirstProduct.currencyCode) == "USD"
-
-        testSession.locale = Locale(identifier: "es_ES")
-        try await changeStorefront("ESP")
-
-        // Note: this test passes only because the method `clearCache`
-        // is manually executed. `ProductsManager` does not detect Storefront changes to invalidate the
-        // cache. The changes are now managed by `StoreKit2StorefrontListenerDelegate`.
-        manager.clearCache()
-
-        receivedProducts = try await manager.products(withIdentifiers: Set([identifier]))
-
-        expect(receivedProducts).notTo(beNil())
-        unwrappedFirstProduct = try XCTUnwrap(receivedProducts?.first)
-        expect(unwrappedFirstProduct.currencyCode) == "EUR"
     }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -287,7 +204,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     }
 
     fileprivate func createManager(storeKitVersion: StoreKitVersion,
-                                   productsRequestFactory: ProductsRequestFactory = ProductsRequestFactory(),
                                    storefront: StorefrontType? = nil,
                                    diagnosticsTracker: DiagnosticsTrackerType? = nil) -> ProductsManager {
         let platformInfo = Purchases.PlatformInfo(flavor: "xyz", version: "123")
@@ -298,7 +214,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
         )
         systemInfo.stubbedStorefront = storefront
         return ProductsManager(
-            productsRequestFactory: productsRequestFactory,
             diagnosticsTracker: diagnosticsTracker,
             systemInfo: systemInfo,
             requestTimeout: Self.requestTimeout
@@ -320,28 +235,6 @@ class SK1ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
 
         self.mockDiagnosticsTracker = MockDiagnosticsTracker()
-    }
-
-    func testFetchProductsWithIdentifiersSK1TracksCorrectly() throws {
-        let manager = self.createManager(storeKitVersion: .storeKit1,
-                                         storefront: MockStorefront(countryCode: "USA"),
-                                         diagnosticsTracker: self.mockDiagnosticsTracker)
-
-        let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
-        let notFoundIdentifier = "unknown_identifier"
-        _ = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
-            manager.products(withIdentifiers: Set([identifier, notFoundIdentifier]), completion: completed)
-        }
-
-        expect(self.mockDiagnosticsTracker.trackedProductsRequestParams.value).toEventually(haveCount(1))
-        let params = try XCTUnwrap(self.mockDiagnosticsTracker.trackedProductsRequestParams.value.first)
-        expect(params.wasSuccessful) == true
-        expect(params.storeKitVersion) == .storeKit1
-        expect(Set(params.requestedProductIds)) == [identifier, notFoundIdentifier]
-        expect(Set(params.notFoundProductIds)) == [notFoundIdentifier]
-        expect(params.errorMessage).to(beNil())
-        expect(params.errorCode).to(beNil())
-        expect(params.storefront) == "USA"
     }
 
 }

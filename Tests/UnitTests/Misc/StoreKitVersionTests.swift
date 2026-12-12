@@ -53,10 +53,6 @@ final class StoreKitVersionTests: TestCase {
         expect(StoreKitVersion.storeKit2.isStoreKit2EnabledAndAvailable) == true
     }
 
-    func testStoreKit2NotEnabled() {
-        expect(StoreKitVersion.storeKit1.isStoreKit2EnabledAndAvailable) == false
-    }
-
     func testStoreKit2NotAvailableOnOlderDevices() throws {
         try AvailabilityChecks.iOS16APINotAvailableOrSkipTest()
 

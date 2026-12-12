@@ -263,15 +263,6 @@ extension HTTPRequest.Path {
                          fallbackRelativePath: "/v1/offerings")
     }
 
-    static func getIntroEligibility(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "get_intro_eligibility",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: false,
-                         needsNonceForSigning: false,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/intro_eligibility",
-                         iamPathComponent: "customer/intro_eligibility")
-    }
-
     static func remoteConfigFallback(domain: String) -> Self {
         HTTPRequest.Path(name: "remote_config_fallback",
                          serverHostURL: remoteConfigFallbackHost,

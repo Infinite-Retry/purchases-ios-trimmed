@@ -158,9 +158,11 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
      */
     @available(iOS 8.0, macOS 10.14, watchOS 6.2, macCatalyst 13.0, *)
     @objc public static var simulatesAskToBuyInSandbox: Bool {
-        get { StoreKit1Wrapper.simulatesAskToBuyInSandbox }
-        set { StoreKit1Wrapper.simulatesAskToBuyInSandbox = newValue }
+        get { Self.simulatesAskToBuy.value }
+        set { Self.simulatesAskToBuy.value = newValue }
     }
+
+    private static let simulatesAskToBuy: Atomic<Bool> = false
 
     /**
      * Indicates whether the user is allowed to make payments.
@@ -286,9 +288,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     private let purchasedProductsFetcher: PurchasedProductsFetcherType?
     private let purchasesOrchestrator: PurchasesOrchestrator
     private let transactionMetadataSyncHelper: TransactionMetadataSyncHelper
-    private let receiptFetcher: ReceiptFetcher
-    private let requestFetcher: StoreKitRequestFetcher
-    private let paymentQueueWrapper: EitherPaymentQueueWrapper
+    private let paymentQueueWrapper: PaymentQueueWrapper
     fileprivate let systemInfo: SystemInfo
     private let storeMessagesHelper: StoreMessagesHelperType?
     private var customerInfoObservationDisposable: (() -> Void)?
@@ -337,9 +337,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         }
 
         let operationDispatcher: OperationDispatcher = .default
-        let receiptRefreshRequestFactory = ReceiptRefreshRequestFactory()
-        let fetcher = StoreKitRequestFetcher(requestFactory: receiptRefreshRequestFactory,
-                                             operationDispatcher: operationDispatcher)
 
         let apiKeyValidationResult = Configuration.validateAndLog(apiKey: apiKey)
 
@@ -360,7 +357,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
         apiKeyValidationResult.checkForSimulatedStoreAPIKeyInRelease(systemInfo: systemInfo, apiKey: apiKey)
 
-        let receiptFetcher = ReceiptFetcher(requestFetcher: fetcher, systemInfo: systemInfo)
         let eTagManager = ETagManager()
         let accessGroup = keychainAccessGroup.map { Keychain.AccessGroup(accessGroup: $0, appIdentifier: apiKey) }
         let tokenManager = TokenManager(enabled: iamEnabled, storage: Keychain(access: accessGroup))
@@ -404,20 +400,11 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             timeoutManager: requestTimeoutManager,
         )
 
-        let paymentQueueWrapper: EitherPaymentQueueWrapper = systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
-            ? .right(.init())
-            : .left(.init(
-                operationDispatcher: operationDispatcher,
-                observerMode: observerMode,
-                sandboxEnvironmentDetector: systemInfo,
-                diagnosticsTracker: diagnosticsTracker
-            ))
+        let paymentQueueWrapper = PaymentQueueWrapper()
 
         let simulatedStorePurchaseHandler = SimulatedStorePurchaseHandler(systemInfo: systemInfo)
 
         let offeringsFactory = OfferingsFactory(systemInfo: systemInfo)
-        let receiptParser = PurchasesReceiptParser.default
-        let transactionsManager = TransactionsManager(receiptParser: receiptParser)
 
         let productsManager = CachingProductsManager(
             manager: ProductsManagerFactory.createManager(apiKeyValidationResult: apiKeyValidationResult,
@@ -434,7 +421,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         )
         let transactionPoster = TransactionPoster(
             productsManager: productsManager,
-            receiptFetcher: receiptFetcher,
             transactionFetcher: transactionFetcher,
             backend: backend,
             paymentQueueWrapper: paymentQueueWrapper,
@@ -519,12 +505,8 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                                currentUserProvider: identityManager,
                                                attributionPoster: attributionPoster,
                                                systemInfo: systemInfo)
-        let introCalculator = IntroEligibilityCalculator(productsManager: productsManager, receiptParser: receiptParser)
-
         let trialOrIntroPriceChecker = CachingTrialOrIntroPriceEligibilityChecker(
             checker: TrialOrIntroPriceEligibilityChecker(systemInfo: systemInfo,
-                                                         receiptFetcher: receiptFetcher,
-                                                         introEligibilityCalculator: introCalculator,
                                                          backend: backend,
                                                          currentUserProvider: identityManager,
                                                          operationDispatcher: operationDispatcher,
@@ -589,14 +571,11 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     systemInfo: systemInfo,
                     subscriberAttributes: subscriberAttributes,
                     operationDispatcher: operationDispatcher,
-                    receiptFetcher: receiptFetcher,
-                    receiptParser: receiptParser,
                     transactionFetcher: transactionFetcher,
                     customerInfoManager: customerInfoManager,
                     backend: backend,
                     transactionPoster: transactionPoster,
                     currentUserProvider: identityManager,
-                    transactionsManager: transactionsManager,
                     deviceCache: deviceCache,
                     offeringsManager: offeringsManager,
                     manageSubscriptionsHelper: manageSubsHelper,
@@ -621,14 +600,11 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     systemInfo: systemInfo,
                     subscriberAttributes: subscriberAttributes,
                     operationDispatcher: operationDispatcher,
-                    receiptFetcher: receiptFetcher,
-                    receiptParser: receiptParser,
                     transactionFetcher: transactionFetcher,
                     customerInfoManager: customerInfoManager,
                     backend: backend,
                     transactionPoster: transactionPoster,
                     currentUserProvider: identityManager,
-                    transactionsManager: transactionsManager,
                     deviceCache: deviceCache,
                     offeringsManager: offeringsManager,
                     manageSubscriptionsHelper: manageSubsHelper,
@@ -658,8 +634,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         )
 
         self.init(appUserID: appUserID,
-                  requestFetcher: fetcher,
-                  receiptFetcher: receiptFetcher,
                   attributionFetcher: attributionFetcher,
                   attributionPoster: attributionPoster,
                   backend: backend,
@@ -694,12 +668,10 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
     // swiftlint:disable:next function_body_length
     init(appUserID: String?,
-         requestFetcher: StoreKitRequestFetcher,
-         receiptFetcher: ReceiptFetcher,
          attributionFetcher: AttributionFetcher,
          attributionPoster: AttributionPoster,
          backend: Backend,
-         paymentQueueWrapper: EitherPaymentQueueWrapper,
+         paymentQueueWrapper: PaymentQueueWrapper,
          userDefaults: UserDefaults,
          notificationCenter: NotificationCenter,
          systemInfo: SystemInfo,
@@ -750,8 +722,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         Logger.debug(Strings.configure.response_verification_mode(systemInfo.responseVerificationMode))
         Logger.debug(Strings.configure.storekit_version(systemInfo.storeKitVersion))
 
-        self.requestFetcher = requestFetcher
-        self.receiptFetcher = receiptFetcher
         self.attributionFetcher = attributionFetcher
         self.attributionPoster = attributionPoster
         self.backend = backend
@@ -829,15 +799,11 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         // hitting the backend concurrently when launched through a notification at the same time.
         self.performInitialForegroundSetup()
 
-        if self.systemInfo.dangerousSettings.autoSyncPurchases {
-            self.paymentQueueWrapper.sk1Wrapper?.delegate = purchasesOrchestrator
-        } else {
+        if !self.systemInfo.dangerousSettings.autoSyncPurchases {
             Logger.warn(Strings.configure.autoSyncPurchasesDisabled)
         }
 
-        /// If SK1 is not enabled, `PaymentQueueWrapper` needs to handle transactions
-        /// for promotional offers to work.
-        self.paymentQueueWrapper.sk2Wrapper?.delegate = purchasesOrchestrator
+        self.paymentQueueWrapper.delegate = purchasesOrchestrator
 
         self.subscribeToAppStateNotifications()
 
@@ -857,8 +823,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         Logger.verbose(Strings.configure.purchases_deinit(self))
 
         self.notificationCenter.removeObserver(self)
-        self.paymentQueueWrapper.sk1Wrapper?.delegate = nil
-        self.paymentQueueWrapper.sk2Wrapper?.delegate = nil
+        self.paymentQueueWrapper.delegate = nil
         self.remoteConfigManager.close()
         self.customerInfoObservationDisposable?()
         self.privateDelegate = nil
@@ -1389,7 +1354,7 @@ public extension Purchases {
 #if os(iOS) || targetEnvironment(macCatalyst) || VISION_OS
     @available(iOS 13.4, macCatalyst 13.4, *)
     @objc func showPriceConsentIfNeeded() {
-        self.paymentQueueWrapper.paymentQueueWrapperType.showPriceConsentIfNeeded()
+        self.paymentQueueWrapper.showPriceConsentIfNeeded()
     }
 #endif
 
@@ -1404,7 +1369,7 @@ public extension Purchases {
         if #available(iOS 15.0, *) {
             self.diagnosticsTracker?.trackApplePresentCodeRedemptionSheetRequest()
         }
-        self.paymentQueueWrapper.paymentQueueWrapperType.presentCodeRedemptionSheet()
+        self.paymentQueueWrapper.presentCodeRedemptionSheet()
     }
 #endif
 
@@ -2271,26 +2236,9 @@ internal typealias NewErrorUtils = ErrorUtils
 
 internal extension Purchases {
 
-    var isStoreKit1Configured: Bool {
-        return self.paymentQueueWrapper.sk1Wrapper != nil
-    }
-
     var isStoreKit2EnabledAndAvailable: Bool {
         return self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
     }
-
-    #if DEBUG
-
-    /// - Returns: the parsed `AppleReceipt`
-    ///
-    /// - Warning: this is only meant for integration tests, as a way to debug purchase failures.
-    func fetchReceipt(_ policy: ReceiptRefreshPolicy) async throws -> AppleReceipt? {
-        let receipt = await self.receiptFetcher.receiptData(refreshPolicy: policy)
-
-        return try receipt.map { try PurchasesReceiptParser.default.parse(from: $0) }
-    }
-
-    #endif
 
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
 
@@ -2353,10 +2301,6 @@ internal extension Purchases {
 
     var publicKey: Signing.PublicKey? {
         return self.systemInfo.responseVerificationMode.publicKey
-    }
-
-    var receiptURL: URL? {
-        return self.receiptFetcher.receiptURL
     }
 
     func invalidateOfferingsCache() {

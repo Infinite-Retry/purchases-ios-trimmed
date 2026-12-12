@@ -36,14 +36,6 @@
         "identifier" : "2DC5621D24EC63430031F69B",
         "name" : "UnitTests"
       }
-    },
-    {
-      "enabled" : false,
-      "target" : {
-        "containerPath" : "container:RevenueCat.xcodeproj",
-        "identifier" : "5759B330296DF65D002472D5",
-        "name" : "ReceiptParserTests"
-      }
     }
   ],
   "version" : 1

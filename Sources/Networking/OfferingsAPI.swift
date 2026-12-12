@@ -82,19 +82,6 @@ class OfferingsAPI {
         )
     }
 
-    func getIntroEligibility(appUserID: String,
-                             receiptData: Data,
-                             productIdentifiers: Set<String>,
-                             completion: @escaping IntroEligibilityResponseHandler) {
-        let config = NetworkOperation.UserSpecificConfiguration(httpClient: self.backendConfig.httpClient,
-                                                                appUserID: appUserID)
-        let getIntroEligibilityOperation = GetIntroEligibilityOperation(configuration: config,
-                                                                        receiptData: receiptData,
-                                                                        productIdentifiers: productIdentifiers,
-                                                                        responseHandler: completion)
-        self.backendConfig.operationQueue.addOperation(getIntroEligibilityOperation)
-    }
-
     // swiftlint:disable:next function_parameter_count
     func post(offerIdForSigning offerIdentifier: String,
               productIdentifier: String,

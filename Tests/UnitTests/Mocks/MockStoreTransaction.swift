@@ -35,7 +35,7 @@ final class MockStoreTransaction: StoreTransactionType {
     init(
         productIdentifier: String = UUID().uuidString,
         purchaseDate: Date = Date(),
-        jwsRepresentation: String? = nil,
+        jwsRepresentation: String? = "mock_jws",
         environment: StoreEnvironment = .sandbox,
         reason: TransactionReason? = nil
     ) {

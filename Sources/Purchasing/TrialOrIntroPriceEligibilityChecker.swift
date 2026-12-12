@@ -14,8 +14,6 @@ import StoreKit
 class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerType {
 
     private let systemInfo: SystemInfo
-    private let receiptFetcher: ReceiptFetcher
-    private let introEligibilityCalculator: IntroEligibilityCalculator
     private let backend: Backend
     private let currentUserProvider: CurrentUserProvider
     private let operationDispatcher: OperationDispatcher
@@ -27,8 +25,6 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
 
     init(
         systemInfo: SystemInfo,
-        receiptFetcher: ReceiptFetcher,
-        introEligibilityCalculator: IntroEligibilityCalculator,
         backend: Backend,
         currentUserProvider: CurrentUserProvider,
         operationDispatcher: OperationDispatcher,
@@ -38,8 +34,6 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
         dateProvider: DateProvider = DateProvider()
     ) {
         self.systemInfo = systemInfo
-        self.receiptFetcher = receiptFetcher
-        self.introEligibilityCalculator = introEligibilityCalculator
         self.backend = backend
         self.currentUserProvider = currentUserProvider
         self.operationDispatcher = operationDispatcher
@@ -105,10 +99,9 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
                 checkError = error
             }
         } else {
-            storeKitVersion = .storeKit1
-            (result, checkError) = await Async.call { completion in
-                self.sk1CheckEligibility(productIdentifiers) { completion(($0, $1)) }
-            }
+            storeKitVersion = .storeKit2
+            result = productIdentifiers.dictionaryWithValues { _ in IntroEligibility(eligibilityStatus: .unknown) }
+            checkError = nil
         }
 
         if storeKitVersion == .storeKit1 || didCheckStoreKit.value || checkError != nil {
@@ -121,28 +114,6 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
         return result
     }
 
-    func sk1CheckEligibility(_ productIdentifiers: Set<String>,
-                             completion: @escaping ([String: IntroEligibility], Error?) -> Void) {
-        // We don't want to refresh receipts because it will likely prompt the user for their credentials,
-        // and intro eligibility is triggered programmatically.
-        self.receiptFetcher.receiptData(refreshPolicy: .never) { data, _ in
-            if let data = data {
-                self.sk1CheckEligibility(with: data,
-                                         productIdentifiers: productIdentifiers) { eligibility, error in
-                    self.operationDispatcher.dispatchOnMainActor {
-                        completion(eligibility, error)
-                    }
-                }
-            } else {
-                self.getIntroEligibility(with: data ?? Data(),
-                                         productIdentifiers: productIdentifiers) { eligibility, error in
-                    self.operationDispatcher.dispatchOnMainActor {
-                        completion(eligibility, error)
-                    }
-                }
-            }
-        }
-    }
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     func sk2CheckEligibility(
         _ compoundProductIdentifiers: Set<String>,
@@ -217,101 +188,9 @@ private extension TrialOrIntroPriceEligibilityChecker {
         return nil
     }
 
-    func sk1CheckEligibility(with receiptData: Data,
-                             productIdentifiers: Set<String>,
-                             completion: @escaping ([String: IntroEligibility], Error?) -> Void) {
-        introEligibilityCalculator
-            .checkEligibility(with: receiptData,
-                              productIdentifiers: productIdentifiers) { result in
-                switch result {
-                case .failure(let localCheckError):
-                    Logger.error(Strings.receipt.parse_receipt_locally_error(error: localCheckError))
-                    self.getIntroEligibility(with: receiptData,
-                                             productIdentifiers: productIdentifiers) { eligibility, backendError in
-                        completion(eligibility, backendError ?? localCheckError)
-                    }
-                case .success(let receivedEligibility):
-                    let convertedEligibility = receivedEligibility.mapValues(IntroEligibility.init)
-
-                    self.operationDispatcher.dispatchOnMainThread {
-                        completion(convertedEligibility, nil)
-                    }
-                }
-            }
-    }
-
-    func getIntroEligibility(with receiptData: Data,
-                             productIdentifiers: Set<String>,
-                             completion: @escaping ([String: IntroEligibility], BackendError?) -> Void) {
-        if #available(iOS 11.2, macOS 10.13.2, macCatalyst 13.0, tvOS 11.2, watchOS 6.2, *) {
-            // Products that don't have an introductory discount don't need to be sent to the backend
-            // Step 1: Filter out products without introductory discount and give .noIntroOfferExists status
-            // Step 2: Send products without eligibility status to backend
-            // Step 3: Merge results from step 1 and step 2
-            self.productsWithKnownIntroEligibilityStatus(productIdentifiers: productIdentifiers) { onDeviceResults in
-                let nilProductIdentifiers = productIdentifiers.filter { productIdentifier in
-                    return onDeviceResults[productIdentifier] == nil
-                }
-
-                self.getIntroEligibilityFromBackend(
-                    with: receiptData,
-                    productIdentifiers: nilProductIdentifiers
-                ) { backendResults, error in
-                    let results = onDeviceResults + backendResults
-                    completion(results, error)
-                }
-            }
-        } else {
-            self.getIntroEligibilityFromBackend(with: receiptData,
-                                                productIdentifiers: productIdentifiers,
-                                                completion: completion)
-        }
-    }
-
 }
 
 extension TrialOrIntroPriceEligibilityChecker {
-
-    @available(iOS 11.2, macOS 10.13.2, macCatalyst 13.0, tvOS 11.2, watchOS 6.2, *)
-    func productsWithKnownIntroEligibilityStatus(productIdentifiers: Set<String>,
-                                                 completion: @escaping ReceiveIntroEligibilityBlock) {
-        self.productsManager.products(withIdentifiers: productIdentifiers) { products in
-            let eligibility: [(String, IntroEligibility)] = Array(products.value ?? [])
-                .filter { $0.introductoryDiscount == nil }
-                .map { ($0.productIdentifier, IntroEligibility(eligibilityStatus: .noIntroOfferExists)) }
-
-            let productIdsToIntroEligibleStatus = Dictionary(uniqueKeysWithValues: eligibility)
-            completion(productIdsToIntroEligibleStatus)
-        }
-    }
-
-    func getIntroEligibilityFromBackend(with receiptData: Data,
-                                        productIdentifiers: Set<String>,
-                                        completion: @escaping ([String: IntroEligibility], BackendError?) -> Void) {
-        if productIdentifiers.isEmpty {
-            completion([:], nil)
-            return
-        }
-
-        self.backend.offerings.getIntroEligibility(appUserID: self.currentUserProvider.currentAppUserID,
-                                                   receiptData: receiptData,
-                                                   productIdentifiers: productIdentifiers) { backendResult, error in
-            let result: [String: IntroEligibility] = {
-                if let error = error {
-                    Logger.error(Strings.eligibility.unable_to_get_intro_eligibility_for_user(error: error))
-                    return productIdentifiers
-                        .dictionaryWithValues { _ in IntroEligibility(eligibilityStatus: .unknown) }
-                } else {
-                    return backendResult
-                }
-            }()
-
-            self.operationDispatcher.dispatchOnMainThread {
-                completion(result, error)
-            }
-        }
-    }
-
 }
 
 // @unchecked because:
@@ -358,9 +237,6 @@ private extension TrialOrIntroPriceEligibilityChecker {
             let purchasesError = purchasesErrorConvertible.asPurchasesError
             errorCode = purchasesError.errorCode
             errorMessage = purchasesError.localizedDescription
-        case let receiptParserError as PurchasesReceiptParser.Error:
-            errorCode = ErrorCode.invalidReceiptError.rawValue
-            errorMessage = receiptParserError.errorDescription ?? receiptParserError.localizedDescription
         case let otherError:
             errorCode = otherError != nil ? ErrorCode.unknownError.rawValue : nil
             errorMessage = otherError?.localizedDescription

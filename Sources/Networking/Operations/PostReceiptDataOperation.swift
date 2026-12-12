@@ -237,26 +237,7 @@ private extension PostReceiptDataOperation {
                 (try? receipt.prettyPrintedJSON) ?? "",
                 initiationSource: self.postData.initiationSource.rawValue
             ))
-        case .receipt(let data):
-            do {
-                let receipt = try PurchasesReceiptParser.default.parse(from: data)
-                self.log(Strings.receipt.posting_receipt(
-                    receipt,
-                    initiationSource: self.postData.initiationSource.rawValue
-                ))
-
-                for purchase in receipt.inAppPurchases where purchase.purchaseDateEqualsExpiration {
-                    Logger.appleError(Strings.receipt.receipt_subscription_purchase_equals_expiration(
-                        productIdentifier: purchase.productId,
-                        purchase: purchase.purchaseDate,
-                        expiration: purchase.expiresDate
-                    ))
-                }
-
-            } catch {
-                Logger.appleError(Strings.receipt.parse_receipt_locally_error(error: error))
-            }
-        case .empty:
+        case .receipt, .empty:
             return
         }
     }

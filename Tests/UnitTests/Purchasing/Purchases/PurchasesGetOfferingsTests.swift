@@ -69,48 +69,6 @@ class PurchasesGetOfferingsTests: BasePurchasesTests {
         expect(self.mockOfflineEntitlementsManager.invokedUpdateProductsEntitlementsCacheIfStale) == false
     }
 
-    func testProductDataIsCachedForOfferings() throws {
-        self.setupPurchases()
-
-        self.mockOfferingsManager.stubbedOfferingsCompletionResult = .success(
-            try XCTUnwrap(self.offeringsFactory.createOfferings(from: [:],
-                                                                contents: .mockContents,
-                                                                loadedFromDiskCache: false))
-        )
-
-        let result: SK1Product? = waitUntilValue { completed in
-            self.purchases.getOfferings { (newOfferings, _) in
-                let storeProduct = newOfferings!["base"]!.monthly!.storeProduct
-
-                self.purchases.purchase(product: storeProduct) { (_, _, _, _) in }
-
-                let transaction = MockTransaction()
-                transaction.mockPayment = self.storeKit1Wrapper.payment!
-
-                transaction.mockState = SKPaymentTransactionState.purchasing
-                self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper, updatedTransaction: transaction)
-
-                self.backend.postReceiptResult = .success(CustomerInfo(testData: Self.emptyCustomerInfoData)!)
-
-                transaction.mockState = SKPaymentTransactionState.purchased
-                self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper, updatedTransaction: transaction)
-
-                completed(storeProduct.sk1Product)
-            }
-        }
-
-        let product = try XCTUnwrap(result)
-
-        expect(self.backend.postReceiptDataCalled).to(beTrue())
-        expect(self.backend.postedReceiptData).toNot(beNil())
-
-        expect(self.backend.postedProductID) == product.productIdentifier
-        expect(self.backend.postedPrice) == product.price as Decimal
-        expect(self.backend.postedCurrencyCode) == product.priceLocale.currencyCode
-
-        expect(self.storeKit1Wrapper.finishCalled).toEventually(beTrue())
-    }
-
     func testCachedOfferingsEmptyByDefault() {
         self.setupPurchases()
 

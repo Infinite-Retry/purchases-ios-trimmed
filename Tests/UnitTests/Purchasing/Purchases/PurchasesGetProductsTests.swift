@@ -205,28 +205,4 @@ class PurchasesGetProductsBackgroundTests: BasePurchasesTests {
         self.setupPurchases()
     }
 
-    func testFetchesProductDataIfNotCached() throws {
-        let sk1Product = MockSK1Product(mockProductIdentifier: "com.product.id1")
-        let product = StoreProduct(sk1Product: sk1Product)
-
-        let transaction = MockTransaction()
-        self.storeKit1Wrapper.payment = SKPayment(product: sk1Product)
-        transaction.mockPayment = self.storeKit1Wrapper.payment!
-        transaction.mockState = SKPaymentTransactionState.purchasing
-
-        self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper, updatedTransaction: transaction)
-
-        self.backend.postReceiptResult = .success(try CustomerInfo(data: Self.emptyCustomerInfoData))
-
-        transaction.mockState = SKPaymentTransactionState.purchased
-        self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper, updatedTransaction: transaction)
-
-        expect(self.mockProductsManager.invokedProductsParameters).toEventually(contain([product.productIdentifier]))
-
-        expect(self.backend.postedProductID).toNot(beNil())
-        expect(self.backend.postedPrice).toNot(beNil())
-        expect(self.backend.postedCurrencyCode).toNot(beNil())
-        expect(self.backend.postedIntroPrice).toNot(beNil())
-    }
-
 }

@@ -27,8 +27,7 @@ enum ProductsManagerFactory {
                                                      deviceCache: deviceCache,
                                                      requestTimeout: requestTimeout)
             } else {
-                return ProductsManager(productsRequestFactory: ProductsRequestFactory(),
-                                       diagnosticsTracker: diagnosticsTracker,
+                return ProductsManager(diagnosticsTracker: diagnosticsTracker,
                                        systemInfo: systemInfo,
                                        requestTimeout: requestTimeout)
             }

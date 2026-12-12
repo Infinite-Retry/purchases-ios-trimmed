@@ -28,12 +28,9 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
     private var attributionFetcher: MockAttributionFetcher!
     private var attribution: Attribution!
     private var currentUserProvider: MockCurrentUserProvider!
-    private var receiptParser: MockReceiptParser!
-    private var receiptFetcher: MockReceiptFetcher!
     private var mockTransactionFetcher: MockStoreKit2TransactionFetcher!
     private var customerInfoManager: MockCustomerInfoManager!
     private var transactionPoster: TransactionPoster!
-    private var transactionsManager: MockTransactionsManager!
     private var operationDispatcher: MockOperationDispatcher!
     private var diagnosticsTracker: DiagnosticsTrackerType?
     private var mockOfferingsManager: MockOfferingsManager!
@@ -74,21 +71,17 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
         self.backend = MockBackend()
         self.deviceCache = MockDeviceCache(systemInfo: self.systemInfo)
         self.currentUserProvider = MockCurrentUserProvider(mockAppUserID: Self.mockUserID)
-        self.receiptParser = MockReceiptParser()
-        self.receiptFetcher = MockReceiptFetcher(requestFetcher: MockRequestFetcher(), systemInfo: self.systemInfo)
         self.mockTransactionFetcher = MockStoreKit2TransactionFetcher()
         self.operationDispatcher = MockOperationDispatcher()
         self.transactionPoster = TransactionPoster(
             productsManager: self.productsManager,
-            receiptFetcher: self.receiptFetcher,
             transactionFetcher: self.mockTransactionFetcher,
             backend: self.backend,
-            paymentQueueWrapper: .right(self.paymentQueueWrapper),
+            paymentQueueWrapper: self.paymentQueueWrapper,
             systemInfo: self.systemInfo,
             operationDispatcher: self.operationDispatcher,
             localTransactionMetadataStore: MockLocalTransactionMetadataStore()
         )
-        self.transactionsManager = MockTransactionsManager(receiptParser: self.receiptParser)
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
             self.diagnosticsTracker = MockDiagnosticsTracker()
         } else {
@@ -512,19 +505,16 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
     private func createOrchestrator() -> PurchasesOrchestrator {
         let orchestrator = PurchasesOrchestrator(
             productsManager: self.productsManager,
-            paymentQueueWrapper: .right(self.paymentQueueWrapper),
+            paymentQueueWrapper: self.paymentQueueWrapper,
             simulatedStorePurchaseHandler: self.simulatedStorePurchaseHandler,
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: MockOperationDispatcher(),
-            receiptFetcher: self.receiptFetcher,
-            receiptParser: self.receiptParser,
             transactionFetcher: self.mockTransactionFetcher,
             customerInfoManager: self.customerInfoManager,
             backend: self.backend,
             transactionPoster: self.transactionPoster,
             currentUserProvider: self.currentUserProvider,
-            transactionsManager: self.transactionsManager,
             deviceCache: self.deviceCache,
             offeringsManager: self.mockOfferingsManager,
             manageSubscriptionsHelper: self.mockManageSubsHelper,

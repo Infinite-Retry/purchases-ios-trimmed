@@ -25,16 +25,6 @@ class PurchasesDelegateTests: BasePurchasesTests {
         self.setupPurchases()
     }
 
-    func testDoesntSetWrapperDelegateToNilIfDelegateNil() {
-        self.purchases.delegate = nil
-
-        expect(self.storeKit1Wrapper.delegate).toNot(beNil())
-
-        self.purchases.delegate = self.purchasesDelegate
-
-        expect(self.storeKit1Wrapper.delegate).toNot(beNil())
-    }
-
     func testSubscribesToUIApplicationWillEnterForeground() throws {
         expect(self.notificationCenter.observers).to(haveCount(4))
 
@@ -185,94 +175,6 @@ class PurchasesDelegateTests: BasePurchasesTests {
             originalPurchasesAreCompletedBy: .revenueCat,
             sdkOriginated: true
         )
-    }
-
-    @MainActor
-    func testDelegateIsNotifiedWhenReceiptPostFailsButGetCustomerInfoSucceeds() async throws {
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-
-        // Wait for the initial fetch from `setupPurchases` to deliver the default
-        // empty CustomerInfo to the delegate.
-        await expect(self.purchasesDelegate.customerInfoReceivedCount).toEventually(equal(1))
-        let initialGetCustomerInfoCallCount = self.backend.getCustomerInfoCallCount
-
-        // An unfinished transaction with a real product identifier triggers the
-        // receipt-post path end-to-end.
-        let payment = SKMutablePayment()
-        payment.productIdentifier = "com.revenuecat.test.product"
-        let underlyingTransaction = MockTransaction()
-        underlyingTransaction.mockPayment = payment
-        let unfinishedTransaction = StoreTransaction(sk1Transaction: underlyingTransaction)
-        self.mockTransactionFetcher.stubbedUnfinishedTransactions = [unfinishedTransaction]
-
-        // Simulate a backend-side rejection of the posted receipt (as with 7934).
-        self.backend.postReceiptResult = .failure(
-            .networkError(.errorResponse(
-                .init(code: .unknownBackendError,
-                      originalCode: BackendErrorCode.unknownBackendError.rawValue,
-                      message: nil),
-                .invalidRequest
-            ))
-        )
-
-        // A different CustomerInfo so `sendUpdateIfChanged` fires again on the fallback.
-        let newerCustomerInfo = try CustomerInfo(data: [
-            "request_date": "2025-12-21T02:40:36Z",
-            "subscriber": [
-                "original_app_user_id": Self.appUserID,
-                "first_seen": "2019-06-17T16:05:33Z",
-                "subscriptions": [:] as [String: Any],
-                "other_purchases": [:] as [String: Any],
-                "original_application_version": NSNull()
-            ] as [String: Any]
-        ])
-        self.backend.overrideCustomerInfoResult = .success(newerCustomerInfo)
-
-        self.deviceCache.stubbedIsCustomerInfoCacheStale = true
-        self.notificationCenter.fireNotifications()
-
-        await expect(self.purchasesDelegate.customerInfoReceivedCount).toEventually(equal(2))
-        expect(self.purchasesDelegate.customerInfo) === newerCustomerInfo
-
-        // The receipt was posted (and rejected) before the fallback GET ran.
-        expect(self.backend.postReceiptDataCalled) == true
-        expect(self.backend.getCustomerInfoCallCount) == initialGetCustomerInfoCallCount + 1
-    }
-
-    // See https://github.com/RevenueCat/purchases-ios/issues/2410
-    func testDelegateWithGetCustomerInfoCallDoesNotDeadlock() throws {
-        final class GetCustomerInfoPurchasesDelegate: NSObject, PurchasesDelegate {
-            func purchases(_ purchases: Purchases, receivedUpdated customerInfo: CustomerInfo) {
-                purchases.getCustomerInfo { _, _ in }
-            }
-        }
-
-        let delegate = GetCustomerInfoPurchasesDelegate()
-        self.purchases.delegate = delegate
-
-        let offerings = self.offeringsFactory.createOfferings(from: [:],
-                                                              contents: .mockContents,
-                                                              loadedFromDiskCache: false)
-        let package = try XCTUnwrap(offerings?.all["base"]?.monthly)
-
-        waitUntil { completion in
-            self.purchases.purchase(package: package) { _, _, _, _ in
-                completion()
-            }
-
-            let transaction = MockTransaction()
-            transaction.mockPayment = self.storeKit1Wrapper.payment!
-            transaction.mockState = .purchasing
-
-            self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper,
-                                                             updatedTransaction: transaction)
-
-            self.backend.postReceiptResult = .success(.emptyInfo)
-
-            transaction.mockState = .purchased
-            self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper,
-                                                             updatedTransaction: transaction)
-        }
     }
 
 }

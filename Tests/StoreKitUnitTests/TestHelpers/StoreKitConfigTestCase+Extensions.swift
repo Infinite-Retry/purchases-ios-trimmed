@@ -170,21 +170,6 @@ fileprivate extension StoreKitConfigTestCase {
 
 }
 
-@available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
-extension ProductsFetcherSK1 {
-
-    func product(withIdentifier identifier: String) async throws -> StoreProduct {
-        let products = try await self.products(withIdentifiers: Set([identifier]))
-
-        switch products.count {
-        case 0: throw StoreKitConfigTestCase.Error.noProductsFound
-        case 1: return StoreProduct.from(product: products.first!)
-        default: throw StoreKitConfigTestCase.Error.multipleProductsFound
-        }
-    }
-
-}
-
 @MainActor
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
 extension ProductsFetcherSK2 {

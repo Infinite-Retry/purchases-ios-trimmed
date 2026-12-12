@@ -48,7 +48,6 @@ protocol PaymentQueueWrapperType: AnyObject {
 }
 
 /// The choice between SK1's `StoreKit1Wrapper` or `PaymentQueueWrapper` when SK2 is enabled.
-typealias EitherPaymentQueueWrapper = Either<StoreKit1Wrapper, PaymentQueueWrapper>
 
 // MARK: -
 
@@ -157,19 +156,5 @@ extension PaymentQueueWrapper: SKPaymentTransactionObserver {
                                                   for: product) ?? false
     }
     #endif
-
-}
-
-extension EitherPaymentQueueWrapper {
-
-    var paymentQueueWrapperType: PaymentQueueWrapperType {
-        switch self {
-        case let .left(storeKit1Wrapper): return storeKit1Wrapper
-        case let .right(paymentQueueWrapper): return paymentQueueWrapper
-        }
-    }
-
-    var sk1Wrapper: StoreKit1Wrapper? { return self.left }
-    var sk2Wrapper: PaymentQueueWrapper? { return self.right }
 
 }

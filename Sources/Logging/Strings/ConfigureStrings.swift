@@ -17,7 +17,7 @@ import Foundation
 // swiftlint:disable identifier_name
 enum ConfigureStrings {
 
-    case purchases_init(Purchases, EitherPaymentQueueWrapper)
+    case purchases_init(Purchases, PaymentQueueWrapper)
 
     case purchases_deinit(Purchases)
 

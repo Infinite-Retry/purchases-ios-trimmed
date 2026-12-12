@@ -40,10 +40,8 @@ class BasePurchasesTests: TestCase {
         self.systemInfo = MockSystemInfo(finishTransactions: true,
                                          storeKitVersion: self.storeKitVersion,
                                          clock: self.clock)
-        self.storeKit1Wrapper = MockStoreKit1Wrapper(observerMode: self.systemInfo.observerMode)
         self.deviceCache = MockDeviceCache(systemInfo: self.systemInfo,
                                            userDefaults: self.userDefaults)
-        self.requestFetcher = MockRequestFetcher()
         self.purchasedProductsFetcher = .init()
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
             self.diagnosticsTracker = MockDiagnosticsTracker()
@@ -55,14 +53,10 @@ class BasePurchasesTests: TestCase {
                                                        systemInfo: self.systemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
         self.mockOperationDispatcher = MockOperationDispatcher()
-        self.mockReceiptParser = MockReceiptParser()
         self.identityManager = MockIdentityManager(mockAppUserID: Self.appUserID, mockDeviceCache: self.deviceCache)
         self.tokenManager = MockTokenManager()
-        self.mockIntroEligibilityCalculator = MockIntroEligibilityCalculator(productsManager: self.mockProductsManager,
-                                                                             receiptParser: self.mockReceiptParser)
         let platformInfo = Purchases.PlatformInfo(flavor: "iOS", version: "4.4.0")
         let systemInfoAttribution = MockSystemInfo(platformInfo: platformInfo, finishTransactions: true)
-        self.receiptFetcher = MockReceiptFetcher(requestFetcher: self.requestFetcher, systemInfo: systemInfoAttribution)
         self.attributionFetcher = MockAttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
                                                          systemInfo: systemInfoAttribution)
         self.mockProductEntitlementMappingFetcher = MockProductEntitlementMappingFetcher()
@@ -123,7 +117,6 @@ class BasePurchasesTests: TestCase {
         self.mockBeginRefundRequestHelper = MockBeginRefundRequestHelper(systemInfo: self.systemInfo,
                                                                          customerInfoManager: self.customerInfoManager,
                                                                          currentUserProvider: self.identityManager)
-        self.mockTransactionsManager = MockTransactionsManager(receiptParser: self.mockReceiptParser)
         self.mockStoreMessagesHelper = .init()
         self.mockWinBackOfferEligibilityCalculator = MockWinBackOfferEligibilityCalculator()
         self.mockVirtualCurrencyManager = MockVirtualCurrencyManager()
@@ -155,12 +148,9 @@ class BasePurchasesTests: TestCase {
         super.tearDown()
     }
 
-    var receiptFetcher: MockReceiptFetcher!
-    var requestFetcher: MockRequestFetcher!
     var mockProductsManager: MockProductsManager!
     var purchasedProductsFetcher: MockPurchasedProductsFetcher!
     var backend: MockBackend!
-    var storeKit1Wrapper: MockStoreKit1Wrapper!
     var mockPaymentQueueWrapper: MockPaymentQueueWrapper!
     var mockSimulatedStorePurchaseHandler: MockSimulatedStorePurchaseHandler!
     var notificationCenter: MockNotificationCenter!
@@ -174,9 +164,6 @@ class BasePurchasesTests: TestCase {
     var clock: TestClock!
     var systemInfo: MockSystemInfo!
     var mockOperationDispatcher: MockOperationDispatcher!
-    var mockIntroEligibilityCalculator: MockIntroEligibilityCalculator!
-    var mockReceiptParser: MockReceiptParser!
-    var mockTransactionsManager: MockTransactionsManager!
     var attributionFetcher: MockAttributionFetcher!
     var attributionPoster: AttributionPoster!
     var customerInfoManager: CustomerInfoManager!
@@ -212,17 +199,13 @@ class BasePurchasesTests: TestCase {
 
     var purchases: Purchases!
 
-    private var paymentQueueWrapper: EitherPaymentQueueWrapper {
-        // Note: this logic must match `Purchases`.
-        return self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
-            ? .right(self.mockPaymentQueueWrapper)
-            : .left(self.storeKit1Wrapper)
+    private var paymentQueueWrapper: PaymentQueueWrapper {
+        return self.mockPaymentQueueWrapper
     }
 
     private var transactionPoster: TransactionPoster {
         return .init(
             productsManager: self.mockProductsManager,
-            receiptFetcher: self.receiptFetcher,
             transactionFetcher: self.mockTransactionFetcher,
             backend: self.backend,
             paymentQueueWrapper: self.paymentQueueWrapper,
@@ -254,7 +237,6 @@ class BasePurchasesTests: TestCase {
                                          finishTransactions: false,
                                          storeKitVersion: self.storeKitVersion,
                                          clock: self.clock)
-        self.storeKit1Wrapper = MockStoreKit1Wrapper(observerMode: true)
         self.initializePurchasesInstance(appUserId: nil)
     }
 
@@ -272,14 +254,11 @@ class BasePurchasesTests: TestCase {
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: self.mockOperationDispatcher,
-            receiptFetcher: self.receiptFetcher,
-            receiptParser: self.mockReceiptParser,
             transactionFetcher: self.mockTransactionFetcher,
             customerInfoManager: self.customerInfoManager,
             backend: self.backend,
             transactionPoster: self.transactionPoster,
             currentUserProvider: self.identityManager,
-            transactionsManager: self.mockTransactionsManager,
             deviceCache: self.deviceCache,
             offeringsManager: self.mockOfferingsManager,
             manageSubscriptionsHelper: self.mockManageSubsHelper,
@@ -293,8 +272,6 @@ class BasePurchasesTests: TestCase {
         self.groupEligibilityCache = .init()
         self.trialOrIntroPriceEligibilityChecker = MockTrialOrIntroPriceEligibilityChecker(
             systemInfo: self.systemInfo,
-            receiptFetcher: self.receiptFetcher,
-            introEligibilityCalculator: self.mockIntroEligibilityCalculator,
             backend: self.backend,
             currentUserProvider: self.identityManager,
             operationDispatcher: self.mockOperationDispatcher,
@@ -318,8 +295,6 @@ class BasePurchasesTests: TestCase {
         self.transactionMetadataSyncHelper = transactionMetadataSyncHelper
 
         self.purchases = Purchases(appUserID: appUserId,
-                                   requestFetcher: self.requestFetcher,
-                                   receiptFetcher: self.receiptFetcher,
                                    attributionFetcher: self.attributionFetcher,
                                    attributionPoster: self.attributionPoster,
                                    backend: self.backend,
@@ -360,19 +335,6 @@ class BasePurchasesTests: TestCase {
         Purchases.setDefaultInstance(self.purchases)
     }
 
-    func makeAPurchase() {
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id1"))
-
-        guard let purchases = self.purchases else { fatalError("purchases is not initialized") }
-        purchases.purchase(product: product) { _, _, _, _ in }
-
-        let transaction = MockTransaction()
-        transaction.mockPayment = self.storeKit1Wrapper.payment!
-        transaction.mockState = SKPaymentTransactionState.purchased
-
-        self.storeKit1Wrapper.delegate?.storeKit1Wrapper(self.storeKit1Wrapper, updatedTransaction: transaction)
-    }
-
     var storeKitVersion: StoreKitVersion {
         // Even though the new default is StoreKit 2, most of the tests from this parent class
         // were written for SK1. Therefore we want to default to it being disabled.
@@ -401,22 +363,6 @@ extension BasePurchasesTests {
 extension BasePurchasesTests {
 
     final class MockOfferingsAPI: OfferingsAPI {
-
-        var postedProductIdentifiers: Set<String>?
-
-        override func getIntroEligibility(appUserID: String,
-                                          receiptData: Data,
-                                          productIdentifiers: Set<String>,
-                                          completion: @escaping OfferingsAPI.IntroEligibilityResponseHandler) {
-            self.postedProductIdentifiers = productIdentifiers
-
-            var eligibilities = [String: IntroEligibility]()
-            for productID in productIdentifiers {
-                eligibilities[productID] = IntroEligibility(eligibilityStatus: .eligible)
-            }
-
-            completion(eligibilities, nil)
-        }
 
         var failOfferings = false
         var badOfferingsResponse = false
@@ -890,17 +836,11 @@ private extension BasePurchasesTests {
         self.mockOperationDispatcher = nil
         self.mockPaymentQueueWrapper = nil
         self.mockSimulatedStorePurchaseHandler = nil
-        self.requestFetcher = nil
-        self.receiptFetcher = nil
         self.mockProductsManager = nil
-        self.mockIntroEligibilityCalculator = nil
-        self.mockTransactionsManager = nil
         self.backend = nil
         self.attributionFetcher = nil
         self.purchasesDelegate.makeDeferredPurchase = nil
         self.purchasesDelegate = nil
-        self.storeKit1Wrapper.delegate = nil
-        self.storeKit1Wrapper = nil
         self.systemInfo = nil
         self.notificationCenter = nil
         self.subscriberAttributesManager = nil

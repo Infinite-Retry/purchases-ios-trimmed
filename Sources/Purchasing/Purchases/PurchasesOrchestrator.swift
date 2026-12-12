@@ -56,19 +56,16 @@ final class PurchasesOrchestrator {
     }
 
     private let productsManager: ProductsManagerType
-    private let paymentQueueWrapper: EitherPaymentQueueWrapper
+    private let paymentQueueWrapper: PaymentQueueWrapper
     private let simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType
     private let systemInfo: SystemInfo
     private let attribution: Attribution
     private let operationDispatcher: OperationDispatcher
-    private let receiptFetcher: ReceiptFetcher
-    private let receiptParser: PurchasesReceiptParser
     private let transactionFetcher: StoreKit2TransactionFetcherType
     private let customerInfoManager: CustomerInfoManager
     private let backend: Backend
     private let transactionPoster: TransactionPosterType
     private let currentUserProvider: CurrentUserProvider
-    private let transactionsManager: TransactionsManager
     private let deviceCache: DeviceCache
     private let offeringsManager: OfferingsManager
     private let manageSubscriptionsHelper: ManageSubscriptionsHelper
@@ -123,19 +120,16 @@ final class PurchasesOrchestrator {
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
     // swiftlint:disable:next function_body_length
     convenience init(productsManager: ProductsManagerType,
-                     paymentQueueWrapper: EitherPaymentQueueWrapper,
+                     paymentQueueWrapper: PaymentQueueWrapper,
                      simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType,
                      systemInfo: SystemInfo,
                      subscriberAttributes: Attribution,
                      operationDispatcher: OperationDispatcher,
-                     receiptFetcher: ReceiptFetcher,
-                     receiptParser: PurchasesReceiptParser,
                      transactionFetcher: StoreKit2TransactionFetcherType,
                      customerInfoManager: CustomerInfoManager,
                      backend: Backend,
                      transactionPoster: TransactionPoster,
                      currentUserProvider: CurrentUserProvider,
-                     transactionsManager: TransactionsManager,
                      deviceCache: DeviceCache,
                      offeringsManager: OfferingsManager,
                      manageSubscriptionsHelper: ManageSubscriptionsHelper,
@@ -157,14 +151,11 @@ final class PurchasesOrchestrator {
             systemInfo: systemInfo,
             subscriberAttributes: subscriberAttributes,
             operationDispatcher: operationDispatcher,
-            receiptFetcher: receiptFetcher,
-            receiptParser: receiptParser,
             transactionFetcher: transactionFetcher,
             customerInfoManager: customerInfoManager,
             backend: backend,
             transactionPoster: transactionPoster,
             currentUserProvider: currentUserProvider,
-            transactionsManager: transactionsManager,
             deviceCache: deviceCache,
             offeringsManager: offeringsManager,
             manageSubscriptionsHelper: manageSubscriptionsHelper,
@@ -204,19 +195,16 @@ final class PurchasesOrchestrator {
     }
 
     init(productsManager: ProductsManagerType,
-         paymentQueueWrapper: EitherPaymentQueueWrapper,
+         paymentQueueWrapper: PaymentQueueWrapper,
          simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType,
          systemInfo: SystemInfo,
          subscriberAttributes: Attribution,
          operationDispatcher: OperationDispatcher,
-         receiptFetcher: ReceiptFetcher,
-         receiptParser: PurchasesReceiptParser,
          transactionFetcher: StoreKit2TransactionFetcherType,
          customerInfoManager: CustomerInfoManager,
          backend: Backend,
          transactionPoster: TransactionPoster,
          currentUserProvider: CurrentUserProvider,
-         transactionsManager: TransactionsManager,
          deviceCache: DeviceCache,
          offeringsManager: OfferingsManager,
          manageSubscriptionsHelper: ManageSubscriptionsHelper,
@@ -234,14 +222,11 @@ final class PurchasesOrchestrator {
         self.systemInfo = systemInfo
         self.attribution = subscriberAttributes
         self.operationDispatcher = operationDispatcher
-        self.receiptFetcher = receiptFetcher
-        self.receiptParser = receiptParser
         self.transactionFetcher = transactionFetcher
         self.customerInfoManager = customerInfoManager
         self.backend = backend
         self.transactionPoster = transactionPoster
         self.currentUserProvider = currentUserProvider
-        self.transactionsManager = transactionsManager
         self.deviceCache = deviceCache
         self.offeringsManager = offeringsManager
         self.manageSubscriptionsHelper = manageSubscriptionsHelper
@@ -357,15 +342,9 @@ final class PurchasesOrchestrator {
                 }
             }
         } else {
-                self.sk1PromotionalOffer(forProductDiscount: productDiscount,
-                                         discountIdentifier: discountIdentifier,
-                                         product: product,
-                                         subscriptionGroupIdentifier: subscriptionGroupIdentifier) { result in
-                    self.operationDispatcher.dispatchOnMainActor {
-                        completion(result)
-                    }
-                }
-
+            self.operationDispatcher.dispatchOnMainActor {
+                completion(.failure(ErrorUtils.unsupportedError(message: "StoreKit 2 is not available")))
+            }
         }
     }
 
@@ -458,17 +437,8 @@ final class PurchasesOrchestrator {
             completion(transaction, customerInfo, error, userCancelled)
         }
 
-        if let sk1Product = product.sk1Product {
-            guard let storeKit1Wrapper = self.storeKit1Wrapper(orFailWith: completionWithTracking) else { return }
-            let payment = storeKit1Wrapper.payment(with: sk1Product, discount: promotionalOffer?.sk1PromotionalOffer)
-            self.purchase(sk1Product: sk1Product,
-                          payment: payment,
-                          package: package,
-                          quantity: quantity,
-                          wrapper: storeKit1Wrapper,
-                          completion: completionWithTracking)
-        } else if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *),
-                  let sk2Product = product.sk2Product {
+        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *),
+           let sk2Product = product.sk2Product {
 
             let billingPlanType: BillingPlanType?
             if #available(iOS 26.4, macOS 26.4, tvOS 26.4, watchOS 26.4, visionOS 26.4, *) {
@@ -501,109 +471,6 @@ final class PurchasesOrchestrator {
             )
         } else {
             fatalError("Unrecognized product: \(product)")
-        }
-    }
-
-    func purchase(sk1Product: SK1Product,
-                  promotionalOffer: PromotionalOffer.SignedData,
-                  package: Package?,
-                  quantity: Int? = nil,
-                  wrapper: StoreKit1Wrapper,
-                  completion: @escaping PurchaseCompletedBlock) {
-        let discount = promotionalOffer.sk1PromotionalOffer
-        let payment = wrapper.payment(with: sk1Product, discount: discount)
-        self.purchase(sk1Product: sk1Product,
-                      payment: payment,
-                      package: package,
-                      quantity: quantity,
-                      wrapper: wrapper,
-                      completion: completion)
-    }
-
-    // swiftlint:disable function_body_length
-    func purchase(sk1Product: SK1Product,
-                  payment: SKMutablePayment,
-                  package: Package?,
-                  quantity: Int? = nil,
-                  wrapper: StoreKit1Wrapper,
-                  completion: @escaping PurchaseCompletedBlock) {
-        /**
-         * Note: this only extracts the product identifier from `SKPayment`, ignoring the `SK1Product.identifier`
-         * because `storeKit1Wrapper(_:, updatedTransaction:)` only has a transaction and not the product.
-         * If the transaction is mising a product id, then we wouldn't be able to find the callback
-         * in `purchaseCompleteCallbacksByProductID`, and therefore
-         * we wouldn't be able to notify of the purchase result.
-         */
-
-        guard let productIdentifier = payment.extractProductIdentifier() else {
-            self.operationDispatcher.dispatchOnMainActor {
-                completion(nil,
-                           nil,
-                           ErrorUtils.storeProblemError(
-                            withMessage: Strings.purchase.could_not_purchase_product_id_not_found.description
-                           ).asPublicError,
-                           false)
-            }
-            return
-        }
-
-        if !self.finishTransactions {
-            Logger.warn(Strings.purchase.purchasing_with_observer_mode_and_finish_transactions_false_warning)
-        }
-
-        payment.applicationUsername = self.appUserID
-        if let quantity = quantity {
-            payment.quantity = quantity
-        }
-
-        self.cachePurchaseData(
-            presentedOfferingContext: package?.presentedOfferingContext,
-            productIdentifier: productIdentifier
-        )
-
-        self.productsManager.cache(StoreProduct(sk1Product: sk1Product))
-
-        let startTime = self.dateProvider.now()
-        let promotionalOfferID = payment.paymentDiscount?.identifier
-
-        let addPayment: Bool = self.addPurchaseCompletedCallback(
-            productIdentifier: productIdentifier,
-            completion: { [weak self] transaction, customerInfo, error, cancelled in
-                guard let self = self else { return }
-
-                self.trackPurchaseAttemptEventIfNeeded(startTime,
-                                                       successful: !cancelled && error == nil,
-                                                       productId: productIdentifier,
-                                                       promotionalOfferId: promotionalOfferID,
-                                                       winBackOfferApplied: false, // SK2 only
-                                                       storeKitVersion: .storeKit1,
-                                                       purchaseResult: nil, // SK2 only
-                                                       error: error,
-                                                       purchaseRetryReason: nil)
-                if cancelled || error != nil {
-                    self.clearCachedPurchaseData(productIdentifier: productIdentifier)
-                }
-
-                if !cancelled {
-                    if let error = error {
-                        Logger.rcPurchaseError(Strings.purchase.product_purchase_failed(
-                            productIdentifier: productIdentifier,
-                            error: error
-                        ))
-                    } else {
-                        Logger.rcPurchaseSuccess(Strings.purchase.purchased_product(
-                            productIdentifier: productIdentifier
-                        ))
-
-                    }
-                }
-
-                completion(transaction, customerInfo, error, cancelled)
-            }
-        )
-
-        if addPayment {
-            wrapper.add(payment)
         }
     }
 
@@ -1099,118 +966,12 @@ final class PurchasesOrchestrator {
 
 }
 
-// MARK: - Private
-
-extension PurchasesOrchestrator {
-
-    /// - Returns: `StoreKit1Wrapper` if it's set, otherwise forwards an error to `completion` and returns `nil`
-    private func storeKit1Wrapper(orFailWith completion: @escaping PurchaseCompletedBlock) -> StoreKit1Wrapper? {
-        guard let storeKit1Wrapper = self.paymentQueueWrapper.sk1Wrapper else {
-            self.operationDispatcher.dispatchOnMainActor {
-                completion(nil,
-                           nil,
-                           ErrorUtils.configurationError(
-                            message: Strings.storeKit.sk1_product_with_sk2_enabled.description
-                           ).asPublicError,
-                           false)
-            }
-            return nil
-        }
-
-        return storeKit1Wrapper
-    }
-
-}
-
-// MARK: - StoreKit1WrapperDelegate
-
-extension PurchasesOrchestrator: StoreKit1WrapperDelegate {
-
-    func storeKit1Wrapper(_ storeKit1Wrapper: StoreKit1Wrapper, updatedTransaction transaction: SKPaymentTransaction) {
-        let storeTransaction = StoreTransaction(sk1Transaction: transaction)
-
-        switch transaction.transactionState {
-        // For observer mode. Should only come from calls to `restoreCompletedTransactions`,
-        // which the SDK does not currently use.
-        case .restored:
-            self.handleSK1PurchasedTransaction(storeTransaction,
-                                               storefront: storeKit1Wrapper.currentStorefront,
-                                               restored: true)
-        case .purchased:
-            self.handleSK1PurchasedTransaction(storeTransaction,
-                                               storefront: storeKit1Wrapper.currentStorefront,
-                                               restored: false)
-        case .purchasing:
-            break
-        case .failed:
-            self.handleFailedTransaction(transaction)
-        case .deferred:
-            self.handleDeferredTransaction(transaction)
-        @unknown default:
-            Logger.appleWarning(Strings.storeKit.sk1_unknown_transaction_state(transaction.transactionState))
-        }
-    }
-
-    func storeKit1Wrapper(_ storeKit1Wrapper: StoreKit1Wrapper,
-                          removedTransaction transaction: SKPaymentTransaction) {
-        // unused for now
-    }
-
-    func storeKit1Wrapper(_ storeKit1Wrapper: StoreKit1Wrapper,
-                          shouldAddStorePayment payment: SKPayment,
-                          for product: SK1Product) -> Bool {
-        self.productsManager.cache(StoreProduct(sk1Product: product))
-        guard let delegate = self.delegate else { return false }
-
-        guard let productIdentifier = payment.extractProductIdentifier() else {
-            return false
-        }
-
-        let storeProduct = StoreProduct(sk1Product: product)
-        delegate.readyForPromotedProduct(storeProduct) { completion in
-            let addPayment = self.addPurchaseCompletedCallback(
-                productIdentifier: productIdentifier,
-                completion: completion
-            )
-            if addPayment {
-                storeKit1Wrapper.add(payment)
-            }
-        }
-
-        // See `SKPaymentTransactionObserver.paymentQueue(_:shouldAddStorePayment:for:)`
-        // Returns `false` to indicate that the app will defer the purchase and be handled
-        // when the user calls the purchase callback.
-        return false
-    }
-
-    func storeKit1Wrapper(_ storeKit1Wrapper: StoreKit1Wrapper,
-                          didRevokeEntitlementsForProductIdentifiers productIdentifiers: [String]) {
-        Logger.debug(Strings.purchase.entitlements_revoked_syncing_purchases(productIdentifiers: productIdentifiers))
-        syncPurchases { @Sendable _ in
-            Logger.debug(Strings.purchase.purchases_synced)
-        }
-    }
-
-    @available(iOS 13.4, macCatalyst 13.4, *)
-    @available(macOS, unavailable)
-    @available(tvOS, unavailable)
-    @available(watchOS, unavailable)
-    var storeKit1WrapperShouldShowPriceConsent: Bool {
-        return self.delegate?.shouldShowPriceConsent ?? true
-    }
-
-    func storeKit1WrapperDidChangeStorefront(_ storeKit1Wrapper: StoreKit1Wrapper) {
-        handleStorefrontChange()
-    }
-
-}
-
 extension PurchasesOrchestrator: PaymentQueueWrapperDelegate {
 
     #if os(iOS) || targetEnvironment(macCatalyst) || VISION_OS
     @available(iOS 13.4, macCatalyst 13.4, *)
     var paymentQueueWrapperShouldShowPriceConsent: Bool {
-        return self.storeKit1WrapperShouldShowPriceConsent
+        return self.delegate?.shouldShowPriceConsent ?? true
     }
     #endif
 
@@ -1219,15 +980,6 @@ extension PurchasesOrchestrator: PaymentQueueWrapperDelegate {
         shouldAddStorePayment payment: SKPayment,
         for product: SK1Product
     ) -> Bool {
-        // `PurchasesOrchestrator` becomes `PaymentQueueWrapperDelegate` only
-        // when `StoreKit1Wrapper` is not initialized, which means that promoted purchases
-        // need to be handled as a SK2 purchase.
-        // This method converts the `SKPayment` into an SK2 purchase by fetching the product again.
-        if self.paymentQueueWrapper.sk1Wrapper != nil {
-            Logger.warn(Strings.purchase.payment_queue_wrapper_delegate_call_sk1_enabled)
-            assertionFailure(Strings.purchase.payment_queue_wrapper_delegate_call_sk1_enabled.description)
-        }
-
         guard let delegate = self.delegate else { return false }
 
         let productIdentifier = product.productIdentifier
@@ -1282,66 +1034,6 @@ extension PurchasesOrchestrator: @unchecked Sendable {}
 // MARK: Transaction state updates.
 
 private extension PurchasesOrchestrator {
-
-    func handleFailedTransaction(_ transaction: SKPaymentTransaction) {
-        let storeTransaction = StoreTransaction(sk1Transaction: transaction)
-        self.clearCachedPurchaseData(productIdentifier: storeTransaction.productIdentifier)
-
-        if let error = transaction.error,
-           let completion = self.getAndRemovePurchaseCompletedCallback(forTransaction: storeTransaction) {
-            let purchasesError = ErrorUtils.purchasesError(withSKError: error)
-
-            let isCancelled = purchasesError.isCancelledError
-
-            if isCancelled {
-                if self.systemInfo.dangerousSettings.customEntitlementComputation {
-                    self.operationDispatcher.dispatchOnMainActor {
-                        completion(storeTransaction,
-                                   nil,
-                                   purchasesError.asPublicError,
-                                   true)
-                    }
-                } else {
-                    self.customerInfoManager.customerInfo(appUserID: self.appUserID,
-                                                          fetchPolicy: .cachedOrFetched) { @Sendable customerInfo in
-                        self.operationDispatcher.dispatchOnMainActor {
-                            completion(storeTransaction,
-                                       customerInfo.value,
-                                       purchasesError.asPublicError,
-                                       true)
-                        }
-                    }
-                }
-            } else {
-                self.operationDispatcher.dispatchOnMainActor {
-                    completion(storeTransaction,
-                               nil,
-                               purchasesError.asPublicError,
-                               false)
-                }
-            }
-        }
-
-        self.transactionPoster.finishTransactionIfNeeded(storeTransaction, completion: {})
-    }
-
-    func handleDeferredTransaction(_ transaction: SKPaymentTransaction) {
-        let userCancelled = transaction.error?.isCancelledError ?? false
-        let storeTransaction = StoreTransaction(sk1Transaction: transaction)
-
-        guard let completion = self.getAndRemovePurchaseCompletedCallback(forTransaction: storeTransaction) else {
-            return
-        }
-
-        self.operationDispatcher.dispatchOnMainActor {
-            completion(
-                storeTransaction,
-                nil,
-                ErrorUtils.paymentDeferredError().asPublicError,
-                userCancelled
-            )
-        }
-    }
 
     // swiftlint:disable:next function_parameter_count
     func trackPurchaseAttemptEventIfNeeded(_ startTime: Date,
@@ -1563,8 +1255,6 @@ extension PurchasesOrchestrator: StoreKit2TransactionListenerDelegate {
 
     private func storefront(from transaction: StoreTransactionType) async -> StorefrontType? {
         return await transaction.storefrontOrCurrent
-        // If we couldn't determine storefront from SK2, try SK1:
-        ?? self.paymentQueueWrapper.sk1Wrapper?.currentStorefront
     }
 
 }
@@ -1736,73 +1426,7 @@ private extension PurchasesOrchestrator {
                                   initiationSource: initiationSource,
                                   completion: completionWithTracking)
         } else {
-            self.syncPurchasesSK1(receiptRefreshPolicy: receiptRefreshPolicy,
-                                  isRestore: isRestore,
-                                  initiationSource: initiationSource,
-                                  completion: completionWithTracking)
-        }
-    }
-
-    func syncPurchasesSK1(receiptRefreshPolicy: ReceiptRefreshPolicy,
-                          isRestore: Bool,
-                          initiationSource: PostReceiptSource.InitiationSource,
-                          completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)?) {
-        let currentAppUserID = self.appUserID
-        let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
-
-        // Refresh the receipt and post to backend, this will allow the transactions to be transferred.
-        // https://rev.cat/apple-restoring-purchased-products
-        self.receiptFetcher.receiptData(refreshPolicy: receiptRefreshPolicy) { receiptData, receiptURL in
-            guard let receiptData = receiptData, !receiptData.isEmpty else {
-                if self.systemInfo.isSandbox {
-                    Logger.appleWarning(Strings.receipt.no_sandbox_receipt_restore)
-                }
-
-                if let completion = completion {
-                    self.operationDispatcher.dispatchOnMainThread {
-                        completion(.failure(ErrorUtils.missingReceiptFileError(receiptURL)))
-                    }
-                }
-                return
-            }
-
-            self.operationDispatcher.dispatchOnWorkerThread {
-                let hasTransactions = self.transactionsManager.customerHasTransactions(receiptData: receiptData)
-                let cachedCustomerInfo = try? self.customerInfoManager.cachedCustomerInfo(appUserID: currentAppUserID)
-
-                if !hasTransactions,
-                    let customerInfo = cachedCustomerInfo,
-                    customerInfo.originalPurchaseDate != nil {
-                    if let completion = completion {
-                        self.operationDispatcher.dispatchOnMainThread {
-                            completion(.success(customerInfo))
-                        }
-                    }
-
-                    return
-                }
-
-                self.createProductRequestData(with: receiptData) { productRequestData in
-                    let transactionData = PurchasedTransactionData(presentedOfferingContext: nil,
-                                                                   unsyncedAttributes: unsyncedAttributes,
-                                                                   storeCountry: productRequestData?.storeCountry)
-
-                    self.backend.post(
-                        receipt: .receipt(receiptData),
-                        productData: productRequestData,
-                        transactionData: transactionData,
-                        postReceiptSource: .init(isRestore: isRestore, initiationSource: initiationSource),
-                        observerMode: self.observerMode,
-                        originalPurchaseCompletedBy: nil,
-                        appUserID: currentAppUserID
-                    ) { result in
-                        self.handlePostReceiptResult(result,
-                                                     transactionData: transactionData,
-                                                     appUserID: currentAppUserID,
-                                                     completion: completion)
-                    }
-                }
-            }
+            completionWithTracking(.failure(ErrorUtils.unsupportedError(message: "StoreKit 2 is not available")))
         }
     }
 
@@ -1943,60 +1567,6 @@ private extension PurchasesOrchestrator {
         }
     }
 
-    func handleSK1PurchasedTransaction(_ purchasedTransaction: StoreTransaction,
-                                       storefront: StorefrontType?,
-                                       restored: Bool) {
-        // Don't attribute offering context or paywall data for restored transactions
-        let cached = restored ? nil : self.getAndRemoveCachedPurchaseContext(for: purchasedTransaction)
-        let offeringContext = cached?.offeringContext
-        let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
-        self.attribution.unsyncedAdServicesToken { adServicesToken in
-            let transactionData: PurchasedTransactionData = .init(
-                presentedOfferingContext: offeringContext,
-                unsyncedAttributes: unsyncedAttributes,
-                aadAttributionToken: adServicesToken,
-                storeCountry: storefront?.countryCode
-            )
-            let purchaseSource = self.purchaseSource(for: purchasedTransaction.productIdentifier,
-                                                     restored: restored)
-            let appUserID = self.appUserID
-
-            self.transactionPoster.handlePurchasedTransaction(
-                purchasedTransaction,
-                data: transactionData,
-                postReceiptSource: purchaseSource,
-                currentUserID: appUserID
-            ) { result in
-
-                self.handlePostReceiptResult(result, transactionData: transactionData, appUserID: appUserID)
-
-                if let completion = self.getAndRemovePurchaseCompletedCallback(forTransaction: purchasedTransaction) {
-                    self.operationDispatcher.dispatchOnMainActor {
-                        completion(purchasedTransaction,
-                                   result.value,
-                                   result.error?.asPublicError,
-                                   result.error?.isCancelledError ?? false
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    func purchase(
-        sk1Product: SK1Product,
-        package: Package,
-        wrapper: StoreKit1Wrapper,
-        completion: @escaping PurchaseCompletedBlock
-    ) {
-        let payment = wrapper.payment(with: sk1Product)
-        purchase(sk1Product: sk1Product,
-                 payment: payment,
-                 package: package,
-                 wrapper: wrapper,
-                 completion: completion)
-    }
-
     func handleStorefrontChange() {
         self.productsManager.clearCache()
         self.offeringsManager.invalidateAndReFetchCachedOfferingsIfAppropiate(appUserID: self.appUserID)
@@ -2028,21 +1598,6 @@ private extension PurchasesOrchestrator {
             cache.removeValue(forKey: transaction.productIdentifier)
             return cached
         }
-    }
-
-    /// Computes a `ProductRequestData` for an active subscription found in the receipt,
-    /// or `nil` if there is any issue fetching it.
-    func createProductRequestData(
-        with receiptData: Data,
-        completion: @escaping (ProductRequestData?) -> Void
-    ) {
-        guard let receipt = try? self.receiptParser.parse(from: receiptData),
-        let productIdentifier = receipt.mostRecentActiveSubscription?.productId else {
-            completion(nil)
-            return
-        }
-
-        self.createProductRequestData(with: productIdentifier, completion: completion)
     }
 
     func createProductRequestData(
@@ -2082,41 +1637,6 @@ private extension PurchasesOrchestrator {
                                         subscriptionGroupIdentifier: subscriptionGroupIdentifier,
                                         receipt: receipt) { result in
                 completion(result)
-            }
-        }
-    }
-
-    func sk1PromotionalOffer(forProductDiscount productDiscount: StoreProductDiscountType,
-                             discountIdentifier: String,
-                             product: StoreProductType,
-                             subscriptionGroupIdentifier: String,
-                             completion: @escaping @Sendable (Result<PromotionalOffer, PurchasesError>) -> Void) {
-        self.receiptFetcher.receiptData(refreshPolicy: .onlyIfEmpty) { receiptData, receiptURL in
-            guard let receiptData = receiptData, !receiptData.isEmpty else {
-                let underlyingError = ErrorUtils.missingReceiptFileError(receiptURL)
-
-                // Promotional offers require existing purchases.
-                // If no receipt is found, this is most likely in sandbox with no purchases,
-                // so producing an "ineligible" error is better.
-                completion(.failure(ErrorUtils.ineligibleError(error: underlyingError)))
-
-                return
-            }
-
-            self.operationDispatcher.dispatchOnWorkerThread {
-                if !self.receiptParser.receiptHasTransactions(receiptData: receiptData) {
-                    // Promotional offers require existing purchases.
-                    // Fail early if receipt has no transactions.
-                    completion(.failure(ErrorUtils.ineligibleError()))
-                    return
-                }
-                self.handlePromotionalOffer(forProductDiscount: productDiscount,
-                                            discountIdentifier: discountIdentifier,
-                                            product: product,
-                                            subscriptionGroupIdentifier: subscriptionGroupIdentifier,
-                                            receipt: .receipt(receiptData)) { result in
-                    completion(result)
-                }
             }
         }
     }

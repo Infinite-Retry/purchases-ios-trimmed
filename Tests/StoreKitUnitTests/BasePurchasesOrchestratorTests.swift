@@ -22,21 +22,17 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
 
     var productsManager: MockProductsManager!
     var purchasedProductsFetcher: MockPurchasedProductsFetcher!
-    var storeKit1Wrapper: MockStoreKit1Wrapper!
     var systemInfo: MockSystemInfo!
     var subscriberAttributesManager: MockSubscriberAttributesManager!
     var attribution: Attribution!
     var attributionFetcher: MockAttributionFetcher!
     var operationDispatcher: MockOperationDispatcher!
-    var receiptFetcher: MockReceiptFetcher!
-    var receiptParser: MockReceiptParser!
     var customerInfoManager: MockCustomerInfoManager!
-    var paymentQueueWrapper: EitherPaymentQueueWrapper!
+    var paymentQueueWrapper: PaymentQueueWrapper!
     var mockSimulatedStorePurchaseHandler: MockSimulatedStorePurchaseHandler!
     var backend: MockBackend!
     var offerings: MockOfferingsAPI!
     var currentUserProvider: MockCurrentUserProvider!
-    var transactionsManager: MockTransactionsManager!
     var notificationCenter: MockNotificationCenter!
     var deviceCache: MockDeviceCache!
     var mockManageSubsHelper: MockManageSubscriptionsHelper!
@@ -70,9 +66,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
                                                    requestTimeout: Configuration.storeKitRequestTimeoutDefault)
         self.purchasedProductsFetcher = .init()
         self.operationDispatcher = MockOperationDispatcher()
-        self.receiptFetcher = MockReceiptFetcher(requestFetcher: MockRequestFetcher(), systemInfo: self.systemInfo)
         self.mockTransactionFetcher = MockStoreKit2TransactionFetcher()
-        self.receiptParser = MockReceiptParser()
         self.deviceCache = MockDeviceCache(systemInfo: self.systemInfo)
         self.backend = MockBackend()
         self.offerings = try XCTUnwrap(self.backend.offerings as? MockOfferingsAPI)
@@ -91,7 +85,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
                                                          ),
                                                          productsManager: self.productsManager,
                                                          diagnosticsTracker: self.mockDiagnosticsTracker)
-        self.setUpStoreKit1Wrapper()
+        self.setUpPaymentQueueWrapper()
         self.mockSimulatedStorePurchaseHandler = MockSimulatedStorePurchaseHandler()
         self.mockLocalTransactionMetadataStore = MockLocalTransactionMetadataStore()
 
@@ -105,7 +99,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             systemInfo: self.systemInfo
         )
         self.currentUserProvider = MockCurrentUserProvider(mockAppUserID: Self.mockUserID)
-        self.transactionsManager = MockTransactionsManager(receiptParser: MockReceiptParser())
         self.attributionFetcher = MockAttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
                                                          systemInfo: self.systemInfo)
         self.subscriberAttributesManager = MockSubscriberAttributesManager(
@@ -128,7 +121,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.notificationCenter = MockNotificationCenter()
         let identityManager = MockIdentityManager(mockAppUserID: "test-user-id",
                                                   mockDeviceCache: self.deviceCache)
-        self.setUpStoreKit1Wrapper()
+        self.setUpPaymentQueueWrapper()
         self.setUpAttribution()
         self.setUpOrchestrator()
         self.setUpStoreKit2Listener()
@@ -159,12 +152,8 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.systemInfo.stubbedIsSandbox = true
     }
 
-    func setUpStoreKit1Wrapper() {
-        self.storeKit1Wrapper = MockStoreKit1Wrapper(observerMode: self.systemInfo.observerMode)
-        self.storeKit1Wrapper.mockAddPaymentTransactionState = .purchased
-        self.storeKit1Wrapper.mockCallUpdatedTransactionInstantly = true
-
-        self.paymentQueueWrapper = .left(self.storeKit1Wrapper)
+    func setUpPaymentQueueWrapper() {
+        self.paymentQueueWrapper = PaymentQueueWrapper()
     }
 
     func setUpAttribution() {
@@ -189,14 +178,11 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: self.operationDispatcher,
-            receiptFetcher: self.receiptFetcher,
-            receiptParser: self.receiptParser,
             transactionFetcher: self.mockTransactionFetcher,
             customerInfoManager: self.customerInfoManager,
             backend: self.backend,
             transactionPoster: self.transactionPoster,
             currentUserProvider: self.currentUserProvider,
-            transactionsManager: self.transactionsManager,
             deviceCache: self.deviceCache,
             offeringsManager: self.mockOfferingsManager,
             manageSubscriptionsHelper: self.mockManageSubsHelper,
@@ -206,7 +192,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
             storeKit2ProductPurchaser: storeKit2ProductPurchaser ?? self.storeKit2ProductPurchaser,
             dateProvider: self.mockDateProvider)
-        self.storeKit1Wrapper.delegate = self.orchestrator
     }
 
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
@@ -224,14 +209,11 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: self.operationDispatcher,
-            receiptFetcher: self.receiptFetcher,
-            receiptParser: self.receiptParser,
             transactionFetcher: self.mockTransactionFetcher,
             customerInfoManager: self.customerInfoManager,
             backend: self.backend,
             transactionPoster: self.transactionPoster,
             currentUserProvider: self.currentUserProvider,
-            transactionsManager: self.transactionsManager,
             deviceCache: self.deviceCache,
             offeringsManager: self.mockOfferingsManager,
             manageSubscriptionsHelper: self.mockManageSubsHelper,
@@ -245,13 +227,11 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
             dateProvider: self.mockDateProvider
         )
-        self.storeKit1Wrapper.delegate = self.orchestrator
     }
 
     var transactionPoster: TransactionPoster {
         return .init(
             productsManager: self.productsManager,
-            receiptFetcher: self.receiptFetcher,
             transactionFetcher: self.mockTransactionFetcher,
             backend: self.backend,
             paymentQueueWrapper: self.paymentQueueWrapper,
@@ -264,17 +244,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
 
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 extension BasePurchasesOrchestratorTests {
-
-    func fetchSk1Product(_ productID: String = StoreKitConfigTestCase.productID) async throws -> SK1Product {
-        return MockSK1Product(
-            mockProductIdentifier: productID,
-            mockSubscriptionGroupIdentifier: "group1"
-        )
-    }
-
-    func fetchSk1StoreProduct() async throws -> SK1StoreProduct {
-        return try await SK1StoreProduct(sk1Product: fetchSk1Product())
-    }
 
     var mockCustomerInfo: CustomerInfo { .emptyInfo }
 

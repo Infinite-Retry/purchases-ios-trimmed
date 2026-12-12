@@ -46,33 +46,6 @@ class PriceFormatterProviderTests: StoreKitConfigTestCase {
         expect(firstPriceFormatter) === secondPriceFormatter
     }
 
-    func testSk1PriceFormatterUsesCurrentStorefront() async throws {
-        try AvailabilityChecks.switchingStorefrontWithSKTestWorksOrSkipTest()
-        self.testSession.locale = Locale(identifier: "es_ES")
-        try await self.changeStorefront("ESP")
-
-        let sk1Fetcher = ProductsFetcherSK1(requestTimeout: Configuration.storeKitRequestTimeoutDefault)
-
-        var storeProduct = try await sk1Fetcher.product(withIdentifier: Self.productID)
-
-        var priceFormatter = try XCTUnwrap(storeProduct.priceFormatter)
-        expect(priceFormatter.currencyCode) == "EUR"
-
-        self.testSession.locale = Locale(identifier: "en_EN")
-        try await self.changeStorefront("USA")
-
-        // Note: this test passes only because the cache is manually
-        // cleared. `ProductsFetcherSK1` does not detect Storefront
-        // changes to invalidate the cache. The changes are now managed by
-        // `StoreKit2StorefrontListenerDelegate`.
-        sk1Fetcher.clearCache()
-
-        storeProduct = try await sk1Fetcher.product(withIdentifier: Self.productID)
-
-        priceFormatter = try XCTUnwrap(storeProduct.priceFormatter)
-        expect(priceFormatter.currencyCode) == "USD"
-    }
-
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testSk2PriceFormatterUsesCurrentStorefront() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()

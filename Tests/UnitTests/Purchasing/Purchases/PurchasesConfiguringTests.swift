@@ -504,39 +504,6 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         expect(self.purchases.isAnonymous).to(beFalse())
     }
 
-    func testSetsSelfAsStoreKit1WrapperDelegate() {
-        self.setupPurchases()
-
-        expect(self.storeKit1Wrapper.delegate) === self.purchasesOrchestrator
-    }
-
-    func testSetsSelfAsStoreKit1WrapperDelegateForSK1() {
-        let configurationBuilder = Configuration.Builder(withAPIKey: "")
-            .with(storeKitVersion: .storeKit1)
-        let purchases = Purchases.configure(with: configurationBuilder.build())
-
-        expect(purchases.isStoreKit1Configured) == true
-    }
-
-    func testDoesNotInitializeSK1IfSK2Enabled() throws {
-        try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-
-        let configurationBuilder = Configuration.Builder(withAPIKey: "")
-            .with(storeKitVersion: .storeKit2)
-        let purchases = Purchases.configure(with: configurationBuilder.build())
-
-        expect(purchases.isStoreKit1Configured) == false
-    }
-
-    func testSetsPaymentQueueWrapperDelegateToPurchasesOrchestratorIfSK1IsEnabled() {
-        self.systemInfo = MockSystemInfo(finishTransactions: false,
-                                         storeKitVersion: .storeKit1)
-
-        self.setupPurchases()
-
-        expect(self.mockPaymentQueueWrapper.delegate).to(beNil())
-    }
-
     func testSetsPaymentQueueWrapperDelegateToPaymentQueueWrapperIfSK1IsNotEnabled() throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
 

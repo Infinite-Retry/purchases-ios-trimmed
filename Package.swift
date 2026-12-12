@@ -69,7 +69,7 @@ let package = Package(
     targets: [
         .target(name: "RevenueCat",
                 path: "Sources",
-                exclude: ["Info.plist", "LocalReceiptParsing/ReceiptParser-only-files"],
+                exclude: ["Info.plist"],
                 resources: [
                     .copy("../Sources/PrivacyInfo.xcprivacy")
                 ],
