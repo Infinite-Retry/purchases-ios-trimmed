@@ -226,7 +226,6 @@ extension SecureItemStorage {
 
     fileprivate func string(for key: TokenManager.Key) -> String? {
         guard let data = try? self.readItem(identifier: key.identifier) else {
-            Logger.debug(Strings.authentication.unknownItem(key.identifier))
             return nil
         }
         return String(bytes: data, encoding: .utf8)

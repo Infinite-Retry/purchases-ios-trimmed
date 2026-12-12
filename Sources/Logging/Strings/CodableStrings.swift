@@ -16,10 +16,8 @@ import Foundation
 // swiftlint:disable identifier_name
 enum CodableStrings {
 
-    case invalid_data_when_decoding(Data, _ type: Any.Type)
     case unexpectedValueError(type: Any.Type, value: Any)
     case valueNotFoundError(value: Any.Type, context: DecodingError.Context)
-    case keyNotFoundError(type: Any.Type, key: CodingKey, context: DecodingError.Context)
     case invalid_json_error(jsonData: [String: Any])
     case encoding_error(_ error: Error)
     case decoding_error(_ error: Error, _ type: Any.Type)
@@ -33,18 +31,11 @@ extension CodableStrings: LogMessage {
 
     var description: String {
         switch self {
-        case let .invalid_data_when_decoding(data, type):
-            let content = String(data: data, encoding: .utf8) ?? ""
-            return "Encountered error when decoding JSON for '\(type)': \(content)"
         case let .unexpectedValueError(type, value):
             return "Found unexpected value '\(value)' for type '\(type)'"
         case let .valueNotFoundError(value, context):
             let description = context.debugDescription
             return "No value found for: \(value), codingPath: \(context.codingPath), description:\n\(description)"
-        case let .keyNotFoundError(type, key, context):
-            let description = context.debugDescription
-            return "Error deserializing `\(type)`. " +
-            "Key '\(key)' not found, codingPath: \(context.codingPath), description:\n\(description)"
         case let .invalid_json_error(jsonData):
             return "The given json data was not valid: \n\(jsonData)"
         case let .encoding_error(error):

@@ -131,8 +131,6 @@ class NetworkOperation: Operation {
 
         self.isExecuting = true
 
-        self.log("Started")
-
         self.begin {
             self.finish()
         }
@@ -143,7 +141,6 @@ class NetworkOperation: Operation {
         self.isExecuting = false
         self.isFinished = true
 
-        self.log("Cancelled")
     }
 
     /// Overriden by subclasses to define the body of the operation
@@ -156,8 +153,6 @@ class NetworkOperation: Operation {
     private final func finish() {
         assert(!self.isFinished, "Operation \(type(of: self)) (\(self)) was already finished")
 
-        self.log("Finished")
-
         self.isExecuting = false
         self.isFinished = true
     }
@@ -166,13 +161,6 @@ class NetworkOperation: Operation {
 
     final override var isAsynchronous: Bool {
         return true
-    }
-
-    // MARK: -
-
-    internal func log(_ message: CustomStringConvertible) {
-        Logger.debug(Strings.network.operation_state(type(of: self),
-                                                     state: message.description))
     }
 
     // MARK: -

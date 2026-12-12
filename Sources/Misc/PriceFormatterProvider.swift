@@ -17,28 +17,6 @@ import Foundation
 /// This provider caches the formatter to improve the performance.
 final class PriceFormatterProvider: Sendable {
 
-    private let cachedPriceFormatterForSK1: Atomic<NumberFormatter?> = nil
-
-    func priceFormatterForSK1(with locale: Locale) -> NumberFormatter {
-        func makePriceFormatterForSK1(with locale: Locale) -> NumberFormatter {
-            let formatter = NumberFormatter()
-            formatter.numberStyle = .currency
-            formatter.locale = locale
-            return formatter
-        }
-
-        return self.cachedPriceFormatterForSK1.modify { formatter in
-            guard let formatter = formatter, formatter.locale == locale else {
-                let newFormatter =  makePriceFormatterForSK1(with: locale)
-                formatter = newFormatter
-
-                return newFormatter
-            }
-
-            return formatter
-        }
-    }
-
     private let cachedPriceFormatterForSK2: Atomic<NumberFormatter?> = nil
 
     func priceFormatterForSK2(

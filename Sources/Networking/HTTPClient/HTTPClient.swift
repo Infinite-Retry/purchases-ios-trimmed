@@ -394,21 +394,14 @@ private extension HTTPClient {
         if !request.retried {
             let requestEnqueued: Bool = self.state.modify {
                 if $0.currentSerialRequest != nil {
-                    Logger.debug(Strings.network.serial_request_queued(httpMethod: request.method.httpMethod,
-                                                                       path: request.path,
-                                                                       queuedRequestsCount: $0.queuedRequests.count))
 
                     $0.queuedRequests.append(request)
                     return true
                 } else if $0.paused == true {
-                    Logger.debug(Strings.network.serial_request_paused(httpMethod: request.method.httpMethod,
-                                                                       path: request.path))
 
                     $0.queuedRequests.append(request)
                     return true
                 } else {
-                    Logger.debug(Strings.network.starting_request(httpMethod: request.method.httpMethod,
-                                                                  path: request.path))
                     $0.currentSerialRequest = request
                     return false
                 }
@@ -576,17 +569,6 @@ private extension HTTPClient {
 
             switch response {
             case let .success(response):
-                Logger.debug(Strings.network.api_request_completed(
-                    request.httpRequest,
-                    // Getting status code from the original response to detect 304s
-                    // If that can't be extracted, get status code from the parsed response.
-                    httpCode: httpURLResponse?.httpStatusCode ?? response.httpStatusCode,
-                    metadata: Logger.verboseLogsEnabled ? response.metadata : nil
-                ))
-
-                if response.isLoadShedder {
-                    Logger.debug(Strings.network.request_handled_by_load_shedder(request.httpRequest.path))
-                }
 
                 self.finish(request: request,
                             responseContext: responseContext,
@@ -596,14 +578,6 @@ private extension HTTPClient {
                             requestStartTime: requestStartTime)
 
             case let .failure(error):
-                Logger.debug(Strings.network.api_request_failed(request.httpRequest,
-                                                                httpCode: httpURLResponse?.httpStatusCode,
-                                                                error: error,
-                                                                metadata: httpURLResponse?.metadata))
-
-                if httpURLResponse?.isLoadShedder == true {
-                    Logger.debug(Strings.network.request_handled_by_load_shedder(request.httpRequest.path))
-                }
 
                 // A timeout on a non-fallback (main-source) request arms the per-host fail-fast memory.
                 if networkError?.isURLRequestTimeout == true, !request.targetsFallbackHost {
@@ -634,7 +608,6 @@ private extension HTTPClient {
                             requestStartTime: requestStartTime)
             }
         } else {
-            Logger.debug(Strings.network.retrying_request(httpMethod: request.method.httpMethod, path: request.path))
 
             self.state.modify {
                 $0.queuedRequests.insert(request.retriedRequest(), at: 0)
@@ -679,16 +652,12 @@ private extension HTTPClient {
         let nextRequest: Request? = self.state.modify {
             if $0.paused == true { return nil }
 
-            Logger.debug(Strings.network.serial_request_done(httpMethod: $0.currentSerialRequest?.method.httpMethod,
-                                                             path: $0.currentSerialRequest?.path,
-                                                             queuedRequestsCount: $0.queuedRequests.count))
             $0.currentSerialRequest = $0.queuedRequests.popFirst()
 
             return $0.currentSerialRequest
         }
 
         if let nextRequest = nextRequest {
-            Logger.debug(Strings.network.starting_next_request(request: nextRequest.description))
             self.start(request: nextRequest)
         }
     }
@@ -703,8 +672,6 @@ private extension HTTPClient {
             request.completionHandler?(.failure(error))
             return
         }
-
-        Logger.debug(Strings.network.api_request_started(request.httpRequest))
 
         var finalURLRequest = urlRequest
 
@@ -980,10 +947,6 @@ extension HTTPClient {
             return false
         }
 
-        Logger.debug(Strings.network.retrying_request_with_fallback_path(
-            httpMethod: nextRequest.method.httpMethod,
-            path: nextRequest.path
-        ))
         self.state.modify {
             $0.queuedRequests.insert(nextRequest, at: 0)
         }
@@ -1028,14 +991,6 @@ extension HTTPClient {
             retryCount: nextRetryCount
         )
 
-        Logger.debug(
-            NetworkStrings.api_request_queued_for_retry(
-                httpMethod: request.method.httpMethod,
-                retryNumber: nextRetryCount,
-                path: request.path,
-                backoffInterval: retryBackoffInterval
-            )
-        )
         self.operationDispatcher.dispatchOnWorkerThread(after: retryBackoffInterval) {
             let retriedRequest = request.retriedRequest()
             self.state.modify {

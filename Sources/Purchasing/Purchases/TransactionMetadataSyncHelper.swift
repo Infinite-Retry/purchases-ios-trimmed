@@ -62,7 +62,6 @@ final class TransactionMetadataSyncHelper {
 
     func performSync(allowSharingAppStoreAccount: Bool) async {
         guard self.isSyncing.getAndSet(true) == false else {
-            Logger.debug(Strings.purchase.cached_transaction_metadata_sync_already_in_progress)
             return
         }
         defer { self.isSyncing.value = false }
@@ -86,8 +85,6 @@ final class TransactionMetadataSyncHelper {
                 error: result.error
             )
         }
-
-        Logger.debug(Strings.purchase.finished_posting_cached_metadata)
     }
 
 }

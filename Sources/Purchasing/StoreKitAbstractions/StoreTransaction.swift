@@ -14,9 +14,6 @@
 import Foundation
 import StoreKit
 
-/// TypeAlias to StoreKit 1's Transaction type, called `StoreKit.SKPaymentTransaction`
-public typealias SK1Transaction = SKPaymentTransaction
-
 /// TypeAlias to StoreKit 2's Transaction type, called `StoreKit.Transaction`
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
 public typealias SK2Transaction = StoreKit.Transaction
@@ -172,10 +169,6 @@ extension StoreTransaction {
         )
     }
 
-    internal convenience init(sk1Transaction: SK1Transaction) {
-        self.init(SK1StoreTransaction(sk1Transaction: sk1Transaction))
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     internal convenience init(sk2Transaction: SK2Transaction,
                               jwsRepresentation: String,
@@ -183,11 +176,6 @@ extension StoreTransaction {
         self.init(SK2StoreTransaction(sk2Transaction: sk2Transaction,
                                       jwsRepresentation: jwsRepresentation,
                                       environmentOverride: environmentOverride))
-    }
-
-    /// Returns the `SKPaymentTransaction` if this `StoreTransaction` represents a `SKPaymentTransaction`.
-    @objc public var sk1Transaction: SK1Transaction? {
-        return (self.transaction as? SK1StoreTransaction)?.underlyingSK1Transaction
     }
 
     /// Returns the `StoreKit.Transaction` if this `StoreTransaction` represents a `StoreKit.Transaction`.

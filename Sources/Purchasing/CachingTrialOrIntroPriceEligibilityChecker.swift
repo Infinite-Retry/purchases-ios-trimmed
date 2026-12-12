@@ -54,7 +54,6 @@ class CachingTrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCh
     }
 
     func clearCache() {
-        Logger.debug(Strings.eligibility.clearing_intro_eligibility_cache)
 
         self.state.modify {
             self.checker.clearCache()
@@ -121,12 +120,6 @@ private extension CachingTrialOrIntroPriceEligibilityChecker {
             state.inFlightRequests[key] = task
             return (.pending(task, cached: cached, missing: missingProducts), cachedProductIDs, false)
         }
-        if !cachedProductIDs.isEmpty {
-            Logger.debug(Strings.eligibility.found_cached_eligibility_for_products(cachedProductIDs))
-        }
-        if joined {
-            Logger.debug(Strings.eligibility.waiting_for_intro_eligibility(productIdentifiers))
-        }
         return request
     }
 
@@ -137,9 +130,6 @@ private extension CachingTrialOrIntroPriceEligibilityChecker {
             state.cachedEligibilities += productsToCache
             state.inFlightRequests.removeValue(forKey: key)
             return true
-        }
-        if didCache {
-            Logger.debug(Strings.eligibility.caching_intro_eligibility_for_products(Set(productsToCache.keys)))
         }
     }
 

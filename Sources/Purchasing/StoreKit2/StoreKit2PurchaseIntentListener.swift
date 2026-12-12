@@ -93,7 +93,6 @@ actor StoreKit2PurchaseIntentListener: StoreKit2PurchaseIntentListenerType {
     }
 
     func listenForPurchaseIntents() async {
-        Logger.debug(Strings.storeKit.sk2_observing_purchase_intents)
 
         self.taskHandle?.cancel()
         self.taskHandle = Task(priority: .utility) { [weak self, updates = self.updates] in

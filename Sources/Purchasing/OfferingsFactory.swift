@@ -60,8 +60,6 @@ class OfferingsFactory {
         guard !availablePackages.isEmpty else {
             let apiKeyValidationResult = self.systemInfo.apiKeyValidationResult
             #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION && !DEBUG
-            Logger.debug(Strings.offering.offering_empty(offeringIdentifier: offering.identifier,
-                                                         apiKeyValidationResult: apiKeyValidationResult))
             #else
             Logger.warn(Strings.offering.offering_empty(offeringIdentifier: offering.identifier,
                                                         apiKeyValidationResult: apiKeyValidationResult))

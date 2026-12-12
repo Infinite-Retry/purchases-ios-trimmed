@@ -103,10 +103,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
             self.privateDelegate = newValue
 
-            if newValue != nil {
-                Logger.debug(Strings.configure.delegate_set)
-            }
-
             if !self.systemInfo.dangerousSettings.customEntitlementComputation {
                 // Sends cached customer info (if exists) to delegate as latest
                 // customer info may have already been observed and sent by the monitor
@@ -328,9 +324,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                      keychainAccessGroup: String? = nil,
                      currentConfiguration: Configuration?
     ) {
-        if userDefaults != nil {
-            Logger.debug(Strings.configure.using_custom_user_defaults)
-        }
 
         let operationDispatcher: OperationDispatcher = .default
 
@@ -650,19 +643,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             fatalError(Strings.configure.custom_entitlements_computation_enabled_but_no_app_user_id.description)
         }
 
-        Logger.debug(Strings.configure.debug_enabled)
-        if systemInfo.observerMode {
-            Logger.debug(Strings.configure.observer_mode_enabled)
-        }
-        Logger.debug(Strings.configure.sdk_version(Self.frameworkVersion))
-        Logger.debug(Strings.configure.bundle_id(SystemInfo.bundleIdentifier))
-        Logger.debug(Strings.configure.system_version(SystemInfo.systemVersion))
-        Logger.debug(Strings.configure.is_simulator(SystemInfo.isRunningInSimulator,
-                                                    apiKeyValidationResult: systemInfo.apiKeyValidationResult))
-        Logger.user(Strings.configure.initial_app_user_id(isSet: appUserID != nil))
-        Logger.debug(Strings.configure.response_verification_mode(systemInfo.responseVerificationMode))
-        Logger.debug(Strings.configure.storekit_version(systemInfo.storeKitVersion))
-
         self.attributionFetcher = attributionFetcher
         self.attributionPoster = attributionPoster
         self.backend = backend
@@ -702,8 +682,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
         super.init()
         self._authentication.internalDelegate = self
-
-        Logger.verbose(Strings.configure.purchases_init(self, paymentQueueWrapper))
 
         #if os(iOS) || targetEnvironment(macCatalyst) || os(macOS)
         if #available(iOS 16.4, macOS 14.4, *), systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable {
@@ -751,7 +729,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     }
 
     deinit {
-        Logger.verbose(Strings.configure.purchases_deinit(self))
 
         self.notificationCenter.removeObserver(self)
         self.paymentQueueWrapper.delegate = nil
@@ -1474,11 +1451,6 @@ extension Purchases {
             self.getOfferings(fetchPolicy: .default) { _, _ in
                 // No-op
             }
-        } else {
-            Logger.debug(Strings.offering.override_preferred_locale_rate_limited(
-                maxCalls: self.overridePreferredUILocaleRateLimiter.maxCalls,
-                periodSeconds: Int(self.overridePreferredUILocaleRateLimiter.period)
-            ))
         }
     }
 }
@@ -2131,7 +2103,6 @@ private extension Purchases {
     }
 
     @objc func applicationWillEnterForeground() {
-        Logger.debug(Strings.configure.application_foregrounded)
 
         self.systemInfo.isAppBackgroundedState = false
 
@@ -2273,7 +2244,6 @@ private extension Purchases {
         isAppBackgrounded: Bool,
         completion: ((Result<CustomerInfo, PublicError>) -> Void)?
     ) {
-        Logger.verbose(Strings.purchase.updating_all_caches)
 
         if self.systemInfo.dangerousSettings.customEntitlementComputation ||
             self.systemInfo.dangerousSettings.uiPreviewMode {

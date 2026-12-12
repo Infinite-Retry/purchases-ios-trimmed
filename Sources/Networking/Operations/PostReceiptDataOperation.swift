@@ -98,10 +98,6 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
     }
 
     override func begin(completion: @escaping () -> Void) {
-        if Logger.logLevel <= .debug {
-            self.printReceiptData()
-        }
-
         self.post(completion: completion)
     }
 
@@ -216,30 +212,6 @@ extension PostReceiptDataOperation.PostData {
             metadata: data.metadata,
             containsAttributionData: containsAttributionData
         )
-    }
-}
-
-// MARK: - Private
-
-private extension PostReceiptDataOperation {
-
-    func printReceiptData() {
-        guard self.postData.receipt != .empty else { return }
-
-        switch self.postData.receipt {
-        case .jws(let content):
-            self.log(Strings.receipt.posting_jws(
-                content,
-                initiationSource: self.postData.initiationSource.rawValue
-            ))
-        case .sk2receipt(let receipt):
-            self.log(Strings.receipt.posting_sk2_receipt(
-                (try? receipt.prettyPrintedJSON) ?? "",
-                initiationSource: self.postData.initiationSource.rawValue
-            ))
-        case .receipt, .empty:
-            return
-        }
     }
 }
 

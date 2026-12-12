@@ -135,14 +135,6 @@ final class TransactionPoster: TransactionPosterType {
                                     postReceiptSource: PostReceiptSource,
                                     currentUserID: String,
                                     completion: @escaping CustomerAPI.CustomerInfoResponseHandler) {
-        Logger.debug(Strings.purchase.transaction_poster_handling_transaction(
-            transactionID: transaction.transactionIdentifier,
-            productID: transaction.productIdentifier,
-            transactionDate: transaction.purchaseDate,
-            offeringID: data.presentedOfferingContext?.offeringIdentifier,
-            placementID: data.presentedOfferingContext?.placementIdentifier,
-            paywallSessionID: nil
-        ))
 
         guard let productIdentifier = transaction.productIdentifier.notEmpty else {
             self.finishTransactionIfNeededFromReceiptPost(transaction: transaction,
@@ -207,12 +199,9 @@ final class TransactionPoster: TransactionPosterType {
             let metadataToSync = self.localTransactionMetadataStore.getAllStoredMetadata()
 
             guard !metadataToSync.isEmpty else {
-                Logger.verbose(Strings.purchase.no_cached_transaction_metadata_to_post)
                 continuation.finish()
                 return
             }
-
-            Logger.debug(Strings.purchase.posting_remaining_cached_metadata(count: metadataToSync.count))
 
             self.getAppTransactionJWSIfNeeded { appTransaction in
                 self.postCachedMetadataSequentially(
@@ -496,7 +485,6 @@ private extension TransactionPoster {
         appTransaction: String?,
         completion: @escaping (PurchasedTransactionData, Result<CustomerInfo, BackendError>) -> Void
     ) {
-        Logger.debug(Strings.purchase.posting_cached_metadata(transactionId: metadata.transactionId))
 
         let transactionData = metadata.transactionData
         // Set the source to indicate this is from unsynced purchases

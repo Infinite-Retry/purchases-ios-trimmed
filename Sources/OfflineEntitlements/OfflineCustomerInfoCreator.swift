@@ -47,7 +47,6 @@ class OfflineCustomerInfoCreator {
         guard let fetcher = purchasedProductsFetcher,
               !observerMode,
               !customEntitlementComputation else {
-            Logger.debug(Strings.offlineEntitlements.offline_entitlements_not_available)
             return nil
         }
 
@@ -98,9 +97,6 @@ class OfflineCustomerInfoCreator {
             self.tracker?.trackEnteredOfflineEntitlementsMode()
 
             Logger.info(Strings.offlineEntitlements.computed_offline_customer_info(
-                products, offlineCustomerInfo.entitlements
-            ))
-            Logger.debug(Strings.offlineEntitlements.computed_offline_customer_info_details(
                 products, offlineCustomerInfo.entitlements
             ))
 

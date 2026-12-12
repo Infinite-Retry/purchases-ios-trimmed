@@ -48,25 +48,15 @@ class ETagManager {
         func eTag() -> (tag: String, date: String?)? {
             if refreshETag { return nil }
             guard let storedETagAndResponse = self.storedETagAndResponse(for: urlRequest) else {
-                Logger.verbose(Strings.etag.found_no_etag(urlRequest))
                 return nil
             }
 
             if self.shouldUseETag(storedETagAndResponse,
                                   withSignatureVerification: withSignatureVerification) {
-                Logger.verbose(Strings.etag.using_etag(urlRequest,
-                                                       storedETagAndResponse.eTag,
-                                                       storedETagAndResponse.validationTime))
 
                 return (tag: storedETagAndResponse.eTag,
                         date: storedETagAndResponse.validationTime?.millisecondsSince1970.description)
             } else {
-                Logger.verbose(Strings.etag.not_using_etag(
-                    urlRequest,
-                    storedETagAndResponse.verificationResult,
-                    needsSignatureVerification: withSignatureVerification
-
-                ))
                 return nil
             }
         }
@@ -124,7 +114,6 @@ class ETagManager {
     }
 
     func clearCaches() {
-        Logger.debug(Strings.etag.clearing_cache)
 
         self.cache.clear()
     }
@@ -190,15 +179,12 @@ private extension ETagManager {
                     ),
                     for: request
                 )
-            } else {
-                Logger.verbose(Strings.etag.not_storing_etag(response))
             }
         }
     }
 
     func storeIfPossible(_ response: Response, for request: URLRequest) {
         if let cacheKey = Self.cacheKey(for: request) {
-            Logger.verbose(Strings.etag.storing_response(request, response))
 
             self.cache.set(codable: response, forKey: cacheKey)
         }

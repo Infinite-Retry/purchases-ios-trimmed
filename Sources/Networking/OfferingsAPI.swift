@@ -48,12 +48,6 @@ class OfferingsAPI {
         )
         let cacheStatus = self.offeringsCallbacksCache.add(offeringsCallback)
 
-        if cacheStatus == .firstCallbackAddedToList {
-            Logger.debug(isAppBackgrounded
-                         ? Strings.offering.offerings_stale_updating_in_background
-                         : Strings.offering.offerings_stale_updating_in_foreground)
-        }
-
         self.backendConfig.addCacheableOperation(
             with: factory,
             delay: .default(forBackgroundedApp: isAppBackgrounded),

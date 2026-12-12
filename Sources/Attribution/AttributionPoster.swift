@@ -45,7 +45,6 @@ final class AttributionPoster {
             return
         }
 
-        Logger.debug(Strings.attribution.instance_configured_posting_attribution)
         if data[AttributionKey.AppsFlyer.id.rawValue] != nil {
             Logger.warn(Strings.attribution.appsflyer_id_deprecated)
         }
@@ -164,7 +163,6 @@ final class AttributionPoster {
     static func store(postponedAttributionData data: [String: Any],
                       fromNetwork network: AttributionNetwork,
                       forNetworkUserId networkUserID: String?) {
-        Logger.debug(Strings.attribution.no_instance_configured_caching_attribution)
 
         var postponedData = postponedAttributionData ?? []
         postponedData.append(AttributionData(data: data, network: network, networkUserId: networkUserID))
@@ -179,7 +177,6 @@ final class AttributionPoster {
 
         self.backend.post(adServicesToken: adServicesToken, appUserID: currentAppUserID) { error in
              guard let error = error else {
-                 Logger.debug(Strings.attribution.adservices_token_post_succeeded)
                  completion?(nil)
                  return
              }
@@ -233,7 +230,6 @@ final class AttributionPoster {
 
         let newValueForNetwork = "\(idfa ?? "(null)")_\(networkUserId ?? "(null)")"
         guard latestSentToNetwork != newValueForNetwork else {
-            Logger.debug(Strings.attribution.skip_same_attributes)
             return nil
         }
 

@@ -57,7 +57,6 @@ private extension ProductsFetcherSK2 {
                 try await StoreKit.Product.products(for: identifiers)
             }
 
-            Logger.rcSuccess(Strings.storeKit.store_product_request_received_response)
             return Set(storeKitProducts.map { SK2StoreProduct(sk2Product: $0) })
         } catch {
             throw Error.productsRequestError(innerError: error)

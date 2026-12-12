@@ -232,12 +232,6 @@ final class PurchasesOrchestrator {
         self.storeKit2ProductPurchaser = storeKit2ProductPurchaser
         self.dateProvider = dateProvider
         self.notificationCenter = notificationCenter
-
-        Logger.verbose(Strings.purchase.purchases_orchestrator_init(self))
-    }
-
-    deinit {
-        Logger.verbose(Strings.purchase.purchases_orchestrator_deinit(self))
     }
 
     func restorePurchases(completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)?) {
@@ -568,7 +562,6 @@ final class PurchasesOrchestrator {
         var options: Set<Product.PurchaseOption> = [.simulatesAskToBuyInSandbox(Purchases.simulatesAskToBuyInSandbox)]
 
         if let uuid = UUID(uuidString: self.appUserID) {
-            Logger.debug(Strings.storeKit.sk2_purchasing_added_uuid_option(uuid))
             options.insert(.appAccountToken(uuid))
         }
 
@@ -582,7 +575,6 @@ final class PurchasesOrchestrator {
 
         do {
             if let signedData = promotionalOffer {
-                Logger.debug(Strings.storeKit.sk2_purchasing_added_promotional_offer_option(signedData.identifier))
                 options.insert(try signedData.sk2PurchaseOption)
             }
 
@@ -591,9 +583,6 @@ final class PurchasesOrchestrator {
                 // version 6.0 of the Swift compiler. The win-back symbols won't be found if compiled on
                 // Xcode < 16.0, so we need to ensure that the Swift compiler 6.0 or higher is available.
 #if compiler(>=6.0)
-                Logger.debug(
-                    Strings.storeKit.sk2_purchasing_added_winback_offer_option(winBackOffer.id ?? "unknown ID")
-                )
                 options.insert(.winBackOffer(winBackOffer))
                 winBackOfferApplied = true
 #endif
@@ -607,9 +596,6 @@ final class PurchasesOrchestrator {
                 // introductoryOfferEligibility wasn't introduced until iOS 18.4 and Xcode 16.3, which shipped with
                 // version 6.1 of the Swift compiler.
                 #if compiler(>=6.1)
-                Logger.debug(
-                    Strings.storeKit.sk2_purchasing_added_custom_introductory_offer_eligibility_jws
-                )
                 options.insert(.introductoryOfferEligibility(compactJWS: introductoryOfferEligibilityJWS))
                 #endif
             }
@@ -620,11 +606,6 @@ final class PurchasesOrchestrator {
                 // promotionalOffer wasn't introduced until iOS 26.0 and Xcode 26.0, which shipped with
                 // version 6.2 of the Swift compiler.
                 #if compiler(>=6.2)
-                Logger.debug(
-                    Strings.storeKit.sk2_purchasing_added_custom_promotional_offer_jws(
-                        offerID: promotionalOfferOptions.offerID
-                    )
-                )
 
                 // We use formUnion since Product.PurchaseOption.promotionalOffer returns an array of purchase options
                 options.formUnion(
@@ -643,9 +624,6 @@ final class PurchasesOrchestrator {
                 let eligibleBillingPlanTypes = Set(subscriptionInfo.pricingTerms.map({ $0.billingPlanType }))
 
                 if eligibleBillingPlanTypes.contains(sk2BillingPlanType) {
-                    Logger.debug(
-                        StoreKitStrings.sk2_applying_billing_plan(billingPlanType: billingPlanType.rawValue)
-                    )
                     options.insert(.billingPlanType(sk2BillingPlanType))
                 } else {
                     Logger.error(
@@ -841,13 +819,6 @@ final class PurchasesOrchestrator {
     ) {
         guard presentedOfferingContext != nil else { return }
 
-        if let offeringContext = presentedOfferingContext {
-            Logger.debug(Strings.purchase.caching_presented_offering_identifier(
-                offeringID: offeringContext.offeringIdentifier,
-                productID: productIdentifier
-            ))
-        }
-
         let cached = CachedPurchaseContext(
             offeringContext: presentedOfferingContext,
             cacheDate: self.dateProvider.now()
@@ -866,7 +837,6 @@ final class PurchasesOrchestrator {
             return
         }
 
-        Logger.debug(Strings.purchase.sk2_queue_receipt_post_waiting_for_purchase(productID: productIdentifier))
         _ = await purchaseTask.result
     }
 
@@ -942,54 +912,6 @@ extension PurchasesOrchestrator: PaymentQueueWrapperDelegate {
         return self.delegate?.shouldShowPriceConsent ?? true
     }
     #endif
-
-    func paymentQueueWrapper(
-        _ wrapper: PaymentQueueWrapper,
-        shouldAddStorePayment payment: SKPayment,
-        for product: SK1Product
-    ) -> Bool {
-        guard let delegate = self.delegate else { return false }
-
-        let productIdentifier = product.productIdentifier
-
-        self.productsManager.products(withIdentifiers: [productIdentifier]) { result in
-            guard let product = result.value?.first(where: { $0.productIdentifier == productIdentifier }) else {
-                Logger.warn(Strings.purchase.promo_purchase_product_not_found(productIdentifier: productIdentifier))
-                return
-            }
-
-            let startPurchase: StartPurchaseBlock
-
-            if let discount = payment.paymentDiscount.map(PromotionalOffer.SignedData.init) {
-                startPurchase = { completion in
-                    self.purchase(product: product,
-                                  package: nil,
-                                  promotionalOffer: discount,
-                                  metadata: nil,
-                                  trackDiagnostics: false) { transaction, customerInfo, error, cancelled in
-                        completion(transaction, customerInfo, error, cancelled)
-                    }
-                }
-            } else {
-                startPurchase = { completion in
-                    self.purchase(product: product,
-                                  package: nil,
-                                  promotionalOffer: nil,
-                                  metadata: nil,
-                                  trackDiagnostics: false) { transaction, customerInfo, error, cancelled in
-                        completion(transaction, customerInfo, error, cancelled)
-                    }
-                }
-            }
-
-            delegate.readyForPromotedProduct(product, purchase: startPurchase)
-        }
-
-        // See `SKPaymentTransactionObserver.paymentQueue(_:shouldAddStorePayment:for:)`
-        // Returns `false` to indicate that the app will defer the purchase and be handled
-        // when the user calls the purchase callback.
-        return false
-    }
 
 }
 

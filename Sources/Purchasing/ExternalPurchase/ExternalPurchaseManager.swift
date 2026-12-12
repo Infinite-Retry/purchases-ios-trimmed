@@ -44,7 +44,6 @@ final class ExternalPurchaseManager {
         }
 
         let availability = await self.customLink.externalPurchaseAvailability()
-        Logger.debug(Strings.externalPurchase.eligibility_resolved(availability))
 
         return availability
     }
@@ -92,7 +91,6 @@ final class ExternalPurchaseManager {
         case .continued:
             break
         case .cancelled:
-            Logger.debug(Strings.externalPurchase.notice_cancelled)
             return .stopped(.customerCancelledNotice)
         case .failed:
             return .stopped(.noticeFailed)
@@ -183,7 +181,6 @@ private extension ExternalPurchaseManager {
             return .stopped(.notEligible)
         }
 
-        Logger.debug(Strings.externalPurchase.custom_link_skipped_in_simulator)
         return .notApplicable
     }
 
@@ -216,10 +213,6 @@ private extension ExternalPurchaseManager {
             return .unregistered(.tokenRequestFailed)
         }
 
-        if token == nil {
-            Logger.debug(Strings.externalPurchase.no_token_available)
-        }
-
         let result: Result<ExternalPurchaseTokenResponse, BackendError> = await Async.call { completion in
             self.externalPurchaseTokenAPI.postExternalPurchaseToken(
                 appUserID: self.currentUserProvider.currentAppUserID,
@@ -231,7 +224,6 @@ private extension ExternalPurchaseManager {
 
         switch result {
         case let .success(response):
-            Logger.debug(Strings.externalPurchase.token_registered(response.id))
             return .registered(tokenID: response.id)
         case let .failure(error):
             Logger.error(Strings.externalPurchase.error_registering_token(error))

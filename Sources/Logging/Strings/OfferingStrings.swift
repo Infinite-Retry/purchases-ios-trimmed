@@ -22,39 +22,16 @@ enum OfferingStrings {
                                                  apiKeyValidationResult: Configuration.APIKeyValidationResult)
     case fetching_offerings_error(error: OfferingsManager.Error, underlyingError: Error?)
     case error_fetching_offerings_using_disk_cache
-    case found_existing_product_request(identifiers: Set<String>)
-    case no_cached_offerings_fetching_from_network
-    case offerings_stale_updated_from_network
-    case offerings_stale_updating_in_background
-    case offerings_stale_updating_in_foreground
-    case products_already_cached(identifiers: Set<String>)
-    case product_cache_invalid_for_storefront_change
-    case vending_offerings_cache_from_memory
-    case vending_offerings_cache_from_disk
-    case retrieved_products(products: [SKProduct])
-    case list_products(productIdentifier: String, product: SKProduct)
     case invalid_product_identifiers(identifiers: Set<String>)
-    case fetching_products_finished
-    case fetching_products(identifiers: Set<String>)
-    case completion_handlers_waiting_on_products(handlersCount: Int)
     case configuration_error_products_not_found(apiKeyValidationResult: Configuration.APIKeyValidationResult)
     case configuration_error_no_products_for_offering(apiKeyValidationResult: Configuration.APIKeyValidationResult)
     case offering_empty(offeringIdentifier: String, apiKeyValidationResult: Configuration.APIKeyValidationResult)
     case product_details_empty_title(productIdentifier: String)
     case unknown_package_type(Package)
-    case custom_package_type(Package)
     case overriding_package(old: String, new: String)
     case known_issue_ios_18_4_simulator_products_not_found(apiKeyValidationResult: Configuration.APIKeyValidationResult)
 
-    case simulated_store_invalid_trial_period(productId: String, periodDuration: String)
-    case simulated_store_invalid_intro_price_period(productId: String, periodDuration: String)
-
-    case override_preferred_locale_rate_limited(maxCalls: Int, periodSeconds: Int)
-
     // Custom Variables
-    case ui_config_no_custom_variables
-    case ui_config_custom_variables_decoded(keys: [String])
-    case ui_config_custom_variables_status(keyPresent: Bool, count: Int, keys: [String])
 
 }
 
@@ -94,54 +71,8 @@ extension OfferingStrings: LogMessage {
         case .error_fetching_offerings_using_disk_cache:
             return "Error fetching offerings. Using disk cache"
 
-        case .found_existing_product_request(let identifiers):
-            return "Found an existing request for products: \(identifiers), appending " +
-                "to completion"
-
-        case .no_cached_offerings_fetching_from_network:
-            return "No cached Offerings, fetching from network"
-
-        case .offerings_stale_updated_from_network:
-            return "Offerings updated from network."
-
-        case .offerings_stale_updating_in_background:
-            return "Offerings cache is stale, updating from " +
-                "network in background"
-
-        case .offerings_stale_updating_in_foreground:
-            return "Offerings cache is stale, updating from " +
-                "network in foreground"
-
-        case let .products_already_cached(identifiers):
-            return "Skipping products request for these products because they were already " +
-                "cached: \(identifiers)"
-
-        case .product_cache_invalid_for_storefront_change:
-            return "Storefront change detected. Invalidating and re-fetching product cache."
-
-        case .vending_offerings_cache_from_memory:
-            return "Vending Offerings from memory cache"
-
-        case .vending_offerings_cache_from_disk:
-            return "Vending Offerings from disk cache"
-
-        case .retrieved_products(let products):
-            return "Retrieved SKProducts: \(products)"
-
-        case let .list_products(productIdentifier, product):
-            return "\(productIdentifier) - \(product)"
-
         case .invalid_product_identifiers(let identifiers):
             return "Invalid Product Identifiers - \(identifiers)"
-
-        case .fetching_products_finished:
-            return "Products request finished."
-
-        case .fetching_products(let identifiers):
-            return "Requesting products from the store with identifiers: \(identifiers)"
-
-        case .completion_handlers_waiting_on_products(let handlersCount):
-            return "\(handlersCount) completion handlers waiting on products"
 
         case let .configuration_error_products_not_found(apiKeyValidationResult):
             switch apiKeyValidationResult {
@@ -206,12 +137,6 @@ extension OfferingStrings: LogMessage {
             "\nYou can reference this package by its identifier ('\(package.identifier)') directly." +
             "\nMore information: https://rev.cat/displaying-products"
 
-        case let .custom_package_type(package):
-            return "Package '\(package.identifier)' in offering " +
-            "'\(package.presentedOfferingContext.offeringIdentifier)' has a custom duration." +
-            "\nYou can reference this package by its identifier ('\(package.identifier)') directly." +
-            "\nMore information: https://rev.cat/displaying-products"
-
         case let .overriding_package(old, new):
             return "Package: \(old) already exists, overwriting with: \(new)"
 
@@ -229,28 +154,6 @@ extension OfferingStrings: LogMessage {
                 return "None of the products registered in the RevenueCat dashboard could be fetched."
             }
 
-        case let .simulated_store_invalid_trial_period(productId, periodDuration):
-            return "Skipping free trial for simulated store product '\(productId)': " +
-                "trial period_duration '\(periodDuration)' is not a valid ISO-8601 period."
-
-        case let .simulated_store_invalid_intro_price_period(productId, periodDuration):
-            return "Skipping introductory price for simulated store product '\(productId)': " +
-                "intro_price period_duration '\(periodDuration)' is not a valid ISO-8601 period."
-
-        case let .override_preferred_locale_rate_limited(maxCalls, periodSeconds):
-            return "Fresh offerings fetch rate limit reached: \(maxCalls) " +
-            "per \(periodSeconds) seconds. Fetch not triggered."
-
-        case .ui_config_no_custom_variables:
-            return "UIConfig decoded with no custom_variables. " +
-            "If you expected default custom variables, ensure they are configured in the RevenueCat dashboard."
-
-        case .ui_config_custom_variables_decoded(let keys):
-            return "UIConfig decoded with custom_variables: \(keys)"
-
-        case .ui_config_custom_variables_status(let keyPresent, let count, let keys):
-            // swiftlint:disable:next line_length
-            return "UIConfig custom_variables - key present in JSON: \(keyPresent), decoded count: \(count), keys: \(keys)"
         }
     }
 

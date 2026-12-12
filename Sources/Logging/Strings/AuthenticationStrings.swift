@@ -15,7 +15,6 @@ import Foundation
 
 enum AuthenticationStrings {
 
-    case unknownItem(_ key: String)
     case failedModification(_ key: String, _ error: any Error)
 }
 
@@ -23,8 +22,6 @@ extension AuthenticationStrings: LogMessage {
 
     var description: String {
         switch self {
-        case .unknownItem(let key):
-            return "Unknown secure item: \(key)"
         case .failedModification(let key, let error):
             return "Failed to modify item \(key): \(error)"
         }

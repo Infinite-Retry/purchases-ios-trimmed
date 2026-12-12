@@ -172,7 +172,6 @@ import Foundation
                 continue
 
             case .custom:
-                Logger.debug(Strings.offering.custom_package_type(package))
                 continue
 
             case .unknown:

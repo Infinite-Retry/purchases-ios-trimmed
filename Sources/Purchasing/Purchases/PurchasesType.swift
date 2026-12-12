@@ -980,71 +980,7 @@ public protocol PurchasesType: AnyObject {
         @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.2, *)
         func syncAttributesAndOfferingsIfNeeded() async throws -> Offerings?
 
-        // MARK: - Deprecated
-
-        // swiftlint:disable missing_docs
-
-        func setAttributes(_ attributes: [String: String])
-
-        @available(*, deprecated)
-        var allowSharingAppStoreAccount: Bool { get set }
-        @available(*, deprecated)
-        func setEmail(_ email: String?)
-        @available(*, deprecated)
-        func setPhoneNumber(_ phoneNumber: String?)
-        @available(*, deprecated)
-        func setDisplayName(_ displayName: String?)
-        @available(*, deprecated)
-        func setPushToken(_ pushToken: Data?)
-        @available(*, deprecated)
-        func setPushTokenString(_ pushToken: String?)
-        @available(*, deprecated)
-        func setAdjustID(_ adjustID: String?)
-        @available(*, deprecated)
-        func setAppsflyerID(_ appsflyerID: String?)
-        @available(*, deprecated)
-        func setFBAnonymousID(_ fbAnonymousID: String?)
-        @available(*, deprecated)
-        func setMparticleID(_ mparticleID: String?)
-        @available(*, deprecated)
-        func setOnesignalID(_ onesignalID: String?)
-        @available(*, deprecated)
-        func setMediaSource(_ mediaSource: String?)
-        @available(*, deprecated)
-        func setCampaign(_ campaign: String?)
-        @available(*, deprecated)
-        func setAdGroup(_ adGroup: String?)
-        @available(*, deprecated)
-        func setAd(_ value: String?)
-        @available(*, deprecated)
-        func setKeyword(_ keyword: String?)
-        @available(*, deprecated)
-        func setCreative(_ creative: String?)
-        @available(*, deprecated)
-        func setCleverTapID(_ cleverTapID: String?)
-        @available(*, deprecated)
-        func setMixpanelDistinctID(_ mixpanelDistinctID: String?)
-        @available(*, deprecated)
-        func setFirebaseAppInstanceID(_ firebaseAppInstanceID: String?)
-        @available(*, deprecated)
-        func collectDeviceIdentifiers()
-        @available(*, deprecated)
-        @objc(params:withCompletion:)
-        func purchaseWithParams(
-            _ params: PurchaseParams, completion: @escaping PurchaseCompletedBlock)
-
-    // swiftlint:enable missing_docs
-
     #endif
-
-    /** Whether transactions should be finished automatically. `true` by default.
-     * - Warning: Setting this value to `false` will prevent the SDK from finishing transactions.
-     * In this case, you *must* finish transactions in your app, otherwise they will remain in the queue and
-     * will turn up every time the app is opened.
-     * More information on finishing transactions manually [is available here](https://rev.cat/finish-transactions).
-     */
-    @available(*, deprecated, message: "Use purchasesAreCompletedBy instead.")
-    var finishTransactions: Bool { get set }
 
 }
 

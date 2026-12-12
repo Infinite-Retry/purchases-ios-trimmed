@@ -52,7 +52,6 @@ class IdentityManager: CurrentUserProvider {
 
         let finalAppUserID: String
         if systemInfo.dangerousSettings.uiPreviewMode {
-            Logger.debug(Strings.identity.logging_in_with_preview_mode_appuserid)
             finalAppUserID = Self.uiPreviewModeAppUserID
         } else {
             if appUserID?.isEmpty == true {
@@ -71,8 +70,6 @@ class IdentityManager: CurrentUserProvider {
             ?? cachedAppUserID
             ?? Self.generateRandomID()
         }
-
-        Logger.user(Strings.identity.identifying_app_user_id)
 
         deviceCache.cache(appUserID: finalAppUserID)
         deviceCache.cleanupSubscriberAttributes()
@@ -160,7 +157,6 @@ class IdentityManager: CurrentUserProvider {
             Logger.error(Strings.identity.operation_not_supported_in_preview_mode)
             return
         }
-        Logger.debug(Strings.identity.switching_user(newUserID: newAppUserID))
         self.resetCacheAndSave(newUserID: newAppUserID)
     }
 

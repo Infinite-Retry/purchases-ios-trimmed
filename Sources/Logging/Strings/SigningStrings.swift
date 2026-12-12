@@ -23,7 +23,6 @@ enum SigningStrings {
     case signature_invalid_size(Data)
 
     case signature_failed_verification
-    case signature_passed_verification
 
     case request_failed_verification(HTTPRequest)
 
@@ -31,7 +30,6 @@ enum SigningStrings {
     case intermediate_key_failed_creation(Error)
     case intermediate_key_expired(Date, Data)
     case intermediate_key_invalid(Data)
-    case intermediate_key_creating(expiration: Date, data: Data)
 
     case signature_was_requested_but_not_provided(HTTPRequest)
 
@@ -41,12 +39,6 @@ enum SigningStrings {
     case signed_payload_missing(HTTPRequest)
 
     #if DEBUG
-    case verifying_signature(signature: Data,
-                             publicKey: Data,
-                             parameters: Signing.SignatureParameters,
-                             salt: Data,
-                             payload: Data,
-                             message: Data?)
     case invalid_signature_data(HTTPRequest, Data?, HTTPClient.ResponseHeaders, HTTPStatusCode)
     #endif
 
@@ -69,9 +61,6 @@ extension SigningStrings: LogMessage {
         case .signature_failed_verification:
             return "Signature failed verification"
 
-        case .signature_passed_verification:
-            return "Signature passed verification"
-
         case let .request_failed_verification(request):
             return "Request to \(request.path) failed verification. This is likely due to " +
             "a malicious user intercepting and modifying requests."
@@ -90,9 +79,6 @@ extension SigningStrings: LogMessage {
         case let .intermediate_key_invalid(expirationDate):
             return "Found invalid intermediate key expiration date: \(expirationDate.asString). " +
             "This will be reported as a verification failure."
-
-        case let .intermediate_key_creating(expiration, data):
-            return "Creating intermediate key with expiration '\(expiration)': \(data.asString)"
 
         case let .request_date_missing_from_headers(request):
             return "Request to '\(request.path)' required a request date but none was provided. " +
@@ -118,23 +104,6 @@ extension SigningStrings: LogMessage {
             Response: \(statusCode.rawValue)
             Headers: \(responseHeaders.map { "\($0.key.base): \($0.value)" })
             Body (length: \(data?.count ?? 0)): \(data?.hashString ?? "<>")
-            """
-
-        case let .verifying_signature(
-            signature,
-            publicKey,
-            parameters,
-            salt,
-            payload,
-            message
-        ):
-            return """
-            Verifying signature '\(signature.base64EncodedString())'
-            Public key: '\(publicKey.asString)'
-            Parameters: \(parameters)
-            Salt: \(salt.base64EncodedString()),
-            Payload: \(payload.base64EncodedString()),
-            Message: \(message?.base64EncodedString() ?? "")
             """
 
         #endif

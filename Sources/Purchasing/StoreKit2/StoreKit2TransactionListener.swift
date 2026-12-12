@@ -93,7 +93,6 @@ actor StoreKit2TransactionListener: StoreKit2TransactionListenerType {
     }
 
     func listenForTransactions() {
-        Logger.debug(Strings.storeKit.sk2_observing_transaction_updates)
 
         self.taskHandle?.cancel()
         self.taskHandle = Task(priority: .utility) { [weak self, updates = self.updates] in
@@ -165,9 +164,6 @@ private extension StoreKit2TransactionListener {
             let transaction = StoreTransaction(sk2Transaction: verifiedTransaction,
                                                jwsRepresentation: transactionResult.jwsRepresentation)
             if fromTransactionUpdate, let delegate = self.delegate {
-                Logger.debug(Strings.purchase.sk2_transactions_update_received_transaction(
-                    productID: verifiedTransaction.productID
-                ))
 
                 self.trackTransactionUpdateReceivedIfNeeded(transaction: transaction,
                                                             sk2Transaction: verifiedTransaction)
@@ -193,9 +189,6 @@ extension StoreKit2TransactionListener {
         let transaction = StoreTransaction(sk2Transaction: verifiedTransaction,
                                            jwsRepresentation: jwsRepresentation)
         if let delegate = self.delegate {
-            Logger.debug(Strings.purchase.sk2_transactions_update_received_transaction(
-                productID: verifiedTransaction.productID
-            ))
 
             self.trackTransactionUpdateReceivedIfNeeded(transaction: transaction,
                                                         sk2Transaction: verifiedTransaction)

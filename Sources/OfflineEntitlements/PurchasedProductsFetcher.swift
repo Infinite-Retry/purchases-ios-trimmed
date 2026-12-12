@@ -71,7 +71,6 @@ final class PurchasedProductsFetcher: PurchasedProductsFetcherType {
     }
 
     func clearCache() {
-        Logger.debug(Strings.offlineEntitlements.purchased_products_invalidating_cache)
 
         self.cache.clearCache()
     }
@@ -82,7 +81,6 @@ final class PurchasedProductsFetcher: PurchasedProductsFetcherType {
         get async throws {
             if !self.cache.isCacheStale(durationInSeconds: Self.cacheDuration.seconds),
                let cache = self.cache.cachedInstance, !cache.isEmpty {
-                Logger.debug(Strings.offlineEntitlements.purchased_products_returning_cache(count: cache.count))
                 return cache
             }
 
@@ -103,9 +101,7 @@ final class PurchasedProductsFetcher: PurchasedProductsFetcherType {
             throw Error.foundConsumablePurchase
         }
 
-        Logger.debug(Strings.offlineEntitlements.purchased_products_fetching)
         let result = await StoreKit.Transaction.currentEntitlements.extractValues()
-        Logger.debug(Strings.offlineEntitlements.purchased_products_fetched(count: result.count))
 
         return result
     }

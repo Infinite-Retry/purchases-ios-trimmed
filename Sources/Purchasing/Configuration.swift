@@ -568,7 +568,7 @@ extension Configuration.APIKeyValidationResult {
         switch self {
         case .validApplePlatform: break
         case .simulatedStore: Logger.error(Strings.configure.simulatedStoreAPIKey)
-        case .legacy: Logger.debug(Strings.configure.legacyAPIKey)
+        case .legacy: break
         case .otherPlatforms: Logger.error(Strings.configure.invalidAPIKey)
         }
     }
@@ -591,7 +591,6 @@ extension Configuration {
 }
 
 extension Configuration.APIKeyValidationResult {
-
 }
 
 /// Defines which device identifiers the SDK sends to RevenueCat without an explicit call.

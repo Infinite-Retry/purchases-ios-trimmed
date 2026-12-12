@@ -53,16 +53,6 @@ public final class SubscriptionPeriod: NSObject, Codable {
 
     }
 
-    @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
-    static func from(sk1SubscriptionPeriod: SKProductSubscriptionPeriod) -> SubscriptionPeriod? {
-        guard let unit = SubscriptionPeriod.Unit.from(sk1PeriodUnit: sk1SubscriptionPeriod.unit) else {
-            return nil
-        }
-
-        return .init(value: sk1SubscriptionPeriod.numberOfUnits, unit: unit)
-            .normalized()
-    }
-
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8, *)
     static func from(sk2SubscriptionPeriod: StoreKit.Product.SubscriptionPeriod) -> SubscriptionPeriod? {
         guard let unit = SubscriptionPeriod.Unit.from(sk2PeriodUnit: sk2SubscriptionPeriod.unit) else {
@@ -265,17 +255,6 @@ extension SubscriptionPeriod {
 }
 
 fileprivate extension SubscriptionPeriod.Unit {
-
-    @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
-    static func from(sk1PeriodUnit: SK1Product.PeriodUnit) -> Self? {
-        switch sk1PeriodUnit {
-        case .day: return .day
-        case .week: return .week
-        case .month: return .month
-        case .year: return .year
-        @unknown default: return nil
-        }
-    }
 
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8, *)
     static func from(sk2PeriodUnit: StoreKit.Product.SubscriptionPeriod.Unit) -> Self? {

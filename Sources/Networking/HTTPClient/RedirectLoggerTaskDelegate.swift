@@ -23,10 +23,6 @@ final class RedirectLoggerSessionDelegate: NSObject, URLSessionTaskDelegate {
         newRequest request: URLRequest,
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
-        if let responseURL = response.url, let requestURL = request.url {
-            Logger.debug(Strings.network.api_request_redirect(from: responseURL,
-                                                              to: requestURL))
-        }
 
         completionHandler(request)
     }

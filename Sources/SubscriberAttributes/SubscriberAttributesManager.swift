@@ -42,7 +42,6 @@ class SubscriberAttributesManager {
     }
 
     func setAttributes(_ attributes: [String: String], appUserID: String) {
-        Logger.debug(Strings.attribution.setting_attributes(attributes: Array(attributes.keys)))
         for (key, value) in attributes {
             setAttribute(key: key, value: value, appUserID: appUserID)
         }
@@ -281,7 +280,6 @@ class SubscriberAttributesManager {
 
     func handleAttributesSynced(syncingAppUserId: String, currentAppUserId: String, error: BackendError?) {
         if error == nil {
-            Logger.rcSuccess(Strings.attribution.attributes_sync_success(appUserID: syncingAppUserId))
             if syncingAppUserId != currentAppUserId {
                 deviceCache.deleteAttributesIfSynced(appUserID: syncingAppUserId)
             }
@@ -293,11 +291,6 @@ class SubscriberAttributesManager {
 
     func unsyncedAttributesByKey(appUserID: String) -> SubscriberAttribute.Dictionary {
         let unsyncedAttributes = deviceCache.unsyncedAttributesByKey(appUserID: appUserID)
-        Logger.debug(Strings.attribution.unsynced_attributes_count(unsyncedAttributesCount: unsyncedAttributes.count,
-                                                                   appUserID: appUserID))
-        if !unsyncedAttributes.isEmpty {
-            Logger.debug(Strings.attribution.unsynced_attributes(unsyncedAttributes: unsyncedAttributes))
-        }
 
         return unsyncedAttributes
     }
@@ -372,7 +365,6 @@ private extension SubscriberAttributesManager {
     }
 
     func setReservedAttribute(_ reservedAttribute: ReservedSubscriberAttribute, value: String?, appUserID: String) {
-        Logger.debug(Strings.attribution.setting_reserved_attribute(reservedAttribute))
         setAttribute(key: reservedAttribute.key, value: value, appUserID: appUserID)
     }
 
@@ -395,7 +387,6 @@ private extension SubscriberAttributesManager {
 
     func storeAttributeLocally(key: String, value: String, appUserID: String) {
         let subscriberAttribute = SubscriberAttribute(withKey: key, value: value)
-        Logger.debug(Strings.attribution.attribute_set_locally(attribute: subscriberAttribute.description))
         deviceCache.store(subscriberAttribute: subscriberAttribute, appUserID: appUserID)
     }
 

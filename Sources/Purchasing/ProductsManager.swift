@@ -95,10 +95,8 @@ private extension ProductsManager {
         Async.call(with: completion) {
             do {
                 let products = try await self.productsFetcherSK2.products(identifiers: identifiers)
-                Logger.debug(Strings.storeKit.store_product_request_finished)
                 return products
             } catch let error as NSError {
-                Logger.debug(Strings.storeKit.store_products_request_failed(error))
                 throw ErrorUtils.storeProblemError(error: error)
             }
         }

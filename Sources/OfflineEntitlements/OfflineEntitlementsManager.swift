@@ -36,7 +36,6 @@ class OfflineEntitlementsManager {
     ) {
         guard #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *),
               self.systemInfo.supportsOfflineEntitlements else {
-            Logger.debug(Strings.offlineEntitlements.product_entitlement_mapping_unavailable)
 
             self.dispatchCompletionOnMainThreadIfPossible(completion, result: .failure(.notAvailable))
             return
@@ -46,8 +45,6 @@ class OfflineEntitlementsManager {
             self.dispatchCompletionOnMainThreadIfPossible(completion, result: .success(()))
             return
         }
-
-        Logger.debug(Strings.offlineEntitlements.product_entitlement_mapping_stale_updating)
 
         self.api.getProductEntitlementMapping(isAppBackgrounded: isAppBackgrounded) { result in
             switch result {
@@ -71,7 +68,6 @@ class OfflineEntitlementsManager {
         return self.deviceCache.cachedCustomerInfoData(appUserID: appUserID) == nil
     }
 
-
 }
 
 extension OfflineEntitlementsManager {
@@ -90,7 +86,6 @@ extension OfflineEntitlementsManager {
 private extension OfflineEntitlementsManager {
 
     func handleProductEntitlementMappingBackendResult(with response: ProductEntitlementMappingResponse) {
-        Logger.debug(Strings.offlineEntitlements.product_entitlement_mapping_updated_from_network)
 
         self.deviceCache.store(productEntitlementMapping: response.toMapping())
     }

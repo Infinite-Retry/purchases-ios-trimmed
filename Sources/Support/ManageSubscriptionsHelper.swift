@@ -42,7 +42,6 @@ class ManageSubscriptionsHelper {
                 }
                 .flatMap { customerInfo in
                     guard let managementURL = customerInfo.managementURL else {
-                        Logger.debug(Strings.management_url_nil_opening_default)
 
                         return .success(SystemInfo.appleSubscriptionsURL)
                     }

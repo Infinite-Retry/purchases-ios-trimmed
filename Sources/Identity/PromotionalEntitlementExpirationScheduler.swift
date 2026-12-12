@@ -114,7 +114,6 @@ private extension PromotionalEntitlementExpirationScheduler {
             state.notified.formUnion(due)
 
             if let next = keys.lazy.map(\.expirationDate).filter({ $0 >= now }).min() {
-                Logger.verbose(Strings.customerInfo.promotional_entitlement_expiration_scheduled(date: next))
                 state.task = self.makeTask(firingAt: next, from: now)
             }
 
@@ -123,9 +122,6 @@ private extension PromotionalEntitlementExpirationScheduler {
         }
 
         if let fired {
-            Logger.debug(
-                Strings.customerInfo.promotional_entitlements_reached_expiration(identifiers: fired.identifiers)
-            )
             fired.handler(fired.appUserID)
         }
     }

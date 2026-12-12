@@ -13,60 +13,6 @@
 
 import StoreKit
 
-@available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
-extension SK1ProductDiscount {
-
-    // See https://github.com/RevenueCat/purchases-ios/issues/1521
-    // Despite `SKProductDiscount.priceLocale` being non-optional, StoreKit might return `nil` `NSLocale`s.
-    // This works around that to make sure the SDK doesn't crash when bridging to `Locale`.
-    var optionalLocale: Locale? {
-        guard let locale = self.priceLocale as NSLocale? else {
-            Logger.appleWarning(Strings.storeKit.sk1_discount_missing_locale)
-            return nil
-        }
-
-        return locale as Locale
-    }
-
-}
-
-extension SKPaymentTransaction {
-
-    /// Considering issue https://github.com/RevenueCat/purchases-ios/issues/279, sometimes `payment`
-    /// and `productIdentifier` can be `nil`, in this case, they must be treated as nullable.
-    /// Due to that an optional reference is created so that the compiler would allow us to check for nullability.
-    var paymentIfPresent: SKPayment? {
-        guard let payment = self.payment as SKPayment? else {
-            Logger.verbose(Strings.purchase.skpayment_missing_from_skpaymenttransaction)
-            return nil
-        }
-
-        return payment
-    }
-
-}
-
-extension SKPayment {
-
-    /// Attempts to find a non-nil `productIdentifier`.
-    ///
-    /// Although `SKPayment.productIdentifier` is supposed to be non-nil, we've seen instances where this is not true.
-    /// To handle this case, we cast `productIdentifier` to `Optional` in order to check nullability.
-    func extractProductIdentifier(fileName: String = #fileID,
-                                  functionName: String = #function,
-                                  line: UInt = #line) -> String? {
-        guard let result = self.productIdentifier as String?,
-           !result.trimmingWhitespacesAndNewLines.isEmpty else {
-            Logger.appleWarning(Strings.purchase.payment_identifier_nil,
-                                fileName: fileName, functionName: functionName, line: line)
-            return nil
-        }
-
-        return result
-    }
-
-}
-
 extension SubscriptionPeriod {
 
     /// This function simplifies large numbers of days into months and large numbers
@@ -108,7 +54,6 @@ extension SKPaymentQueue {
         // This function doesn’t affect Mac apps built with Mac Catalyst.
         // It crashes when called both from Catalyst and also when running as "Designed for iPad".
         if self.responds(to: #selector(SKPaymentQueue.presentCodeRedemptionSheet)) {
-            Logger.debug(Strings.purchase.presenting_code_redemption_sheet)
             self.presentCodeRedemptionSheet()
         } else {
             Logger.appleError(Strings.purchase.unable_to_present_redemption_sheet)

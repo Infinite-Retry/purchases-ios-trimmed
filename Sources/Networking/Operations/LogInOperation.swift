@@ -93,10 +93,6 @@ private extension LogInOperation {
             }
             .mapError(BackendError.networkError)
 
-        if case .success = result {
-            Logger.user(Strings.identity.login_success)
-        }
-
         completion(result)
     }
 }

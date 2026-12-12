@@ -88,12 +88,6 @@ class DeviceCache {
             basePath: Self.defaultBasePath
         )
         self.fileManager = fileManager
-
-        Logger.verbose(Strings.purchase.device_cache_init(self))
-    }
-
-    deinit {
-        Logger.verbose(Strings.purchase.device_cache_deinit(self))
     }
 
     // MARK: - generic methods

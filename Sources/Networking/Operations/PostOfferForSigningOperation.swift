@@ -66,7 +66,6 @@ class PostOfferForSigningOperation: NetworkOperation {
                     let offers = response.offers
 
                     guard let firstOffer = offers.first else {
-                        Logger.debug(Strings.backendError.offerings_response_no_offerings)
 
                         return .failure(.unexpectedBackendResponse(.postOfferIdMissingOffersInResponse))
                     }

@@ -62,11 +62,6 @@ final class LocalTransactionMetadataStore: LocalTransactionMetadataStoreType {
     /// Store transaction metadata for a given transaction ID.
     func storeMetadata(_ metadata: LocalTransactionMetadata, forTransactionId transactionId: String) {
         guard self.getMetadata(forTransactionId: transactionId) == nil else {
-            Logger.debug(
-                TransactionMetadataStrings.metadata_already_exists_for_transaction(
-                    transactionId: transactionId
-                )
-            )
             return
         }
 
@@ -90,11 +85,6 @@ final class LocalTransactionMetadataStore: LocalTransactionMetadataStoreType {
     /// Remove transaction metadata for a given transaction ID.
     func removeMetadata(forTransactionId transactionId: String) {
         guard self.getMetadata(forTransactionId: transactionId) != nil else {
-            Logger.debug(
-                TransactionMetadataStrings.metadata_not_found_to_clear_for_transaction(
-                    transactionId: transactionId
-                )
-            )
             return
         }
 

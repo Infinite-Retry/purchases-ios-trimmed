@@ -17,9 +17,6 @@
 import Foundation
 import StoreKit
 
-/// TypeAlias to StoreKit 1's Product type, called `StoreKit/SKProduct`
-public typealias SK1Product = SKProduct
-
 /// TypeAlias to StoreKit 2's Product type, called `StoreKit.Product`
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
 public typealias SK2Product = StoreKit.Product
@@ -398,19 +395,9 @@ public extension StoreProduct {
 
 extension StoreProduct {
 
-    @objc
-    public convenience init(sk1Product: SK1Product) {
-        self.init(SK1StoreProduct(sk1Product: sk1Product))
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     public convenience init(sk2Product: SK2Product) {
         self.init(SK2StoreProduct(sk2Product: sk2Product))
-    }
-
-    /// Returns the `SKProduct` if this `StoreProduct` represents a `StoreKit.SKProduct`.
-    @objc public var sk1Product: SK1Product? {
-        return (self.product as? SK1StoreProduct)?.underlyingSK1Product
     }
 
     /// Returns the `Product` if this `StoreProduct` represents a `StoreKit.Product`.

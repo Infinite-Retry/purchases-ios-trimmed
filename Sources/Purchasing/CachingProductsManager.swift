@@ -111,18 +111,12 @@ final class ProductsCache<Product: StoreProductType & Hashable>: Sendable {
             return (existingKey == nil ? .fetch(key) : .wait, Set(cached.keys))
         }
 
-        if !cachedIdentifiers.isEmpty {
-            Logger.debug(Strings.offering.products_already_cached(identifiers: cachedIdentifiers))
-        }
         switch action {
         case .complete(let products):
             completion(.success(products))
         case .wait:
-            Logger.debug(Strings.offering.found_existing_product_request(identifiers: identifiers))
+            break
         case .fetch(let key):
-            Logger.debug(Strings.storeKit.no_cached_products_starting_store_products_request(
-                identifiers: key.identifiers
-            ))
             fetcher(key.identifiers) { result in
                 let completions = self.state.modify { state in
                     if state.generation == key.generation, let products = result.value {

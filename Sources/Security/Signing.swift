@@ -142,20 +142,11 @@ final class Signing: SigningType {
         let messageToVerify = parameters.signature(salt: salt, authValue: authValue)
 
         #if DEBUG
-        Logger.verbose(Strings.signing.verifying_signature(
-            signature: signature,
-            publicKey: intermediatePublicKey.rawRepresentation,
-            parameters: parameters,
-            salt: salt,
-            payload: payload,
-            message: messageToVerify
-        ))
         #endif
 
         let isValid = intermediatePublicKey.isValidSignature(payload, for: messageToVerify)
 
         if isValid {
-            Logger.verbose(Strings.signing.signature_passed_verification)
             return .verified
         } else {
             Logger.warn(Strings.signing.signature_failed_verification)
@@ -389,9 +380,6 @@ private extension Signing {
         }
 
         let expirationDate = try Self.extractAndVerifyIntermediateKeyExpiration(intermediateKeyExpiration, clock)
-
-        Logger.verbose(Strings.signing.intermediate_key_creating(expiration: expirationDate,
-                                                                 data: intermediatePublicKey))
 
         do {
             return try publicKeyFactory(intermediatePublicKey)

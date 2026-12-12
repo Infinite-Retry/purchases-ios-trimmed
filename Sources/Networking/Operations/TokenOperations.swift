@@ -130,7 +130,6 @@ private extension TokenLogInOperation {
                 }
 
                 finalResult = .success((response.body, userID))
-                Logger.user(Strings.identity.login_success)
             } catch let error as BackendError {
                 finalResult = .failure(error)
             } catch {

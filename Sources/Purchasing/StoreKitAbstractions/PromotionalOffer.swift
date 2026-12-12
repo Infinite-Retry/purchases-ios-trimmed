@@ -103,22 +103,6 @@ extension PromotionalOffer.SignedData {
 
     }
 
-    convenience init(sk1PaymentDiscount discount: SKPaymentDiscount) {
-        self.init(identifier: discount.identifier,
-                  keyIdentifier: discount.keyIdentifier,
-                  nonce: discount.nonce,
-                  signature: discount.signature,
-                  timestamp: discount.timestamp.intValue)
-    }
-
-    var sk1PromotionalOffer: SKPaymentDiscount {
-        return SKPaymentDiscount(identifier: self.identifier,
-                                 keyIdentifier: self.keyIdentifier,
-                                 nonce: self.nonce,
-                                 signature: self.signature,
-                                 timestamp: self.timestamp as NSNumber)
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     var sk2PurchaseOption: Product.PurchaseOption {
         get throws {

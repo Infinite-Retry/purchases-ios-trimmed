@@ -17,7 +17,6 @@ import StoreKit
 
 /// TypeAlias to StoreKit 1's Discount type, called `SKProductDiscount`
 @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
-public typealias SK1ProductDiscount = SKProductDiscount
 
 /// TypeAlias to StoreKit 2's Discount type, called `StoreKit.Product.SubscriptionOffer`
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
@@ -219,23 +218,12 @@ extension StoreProductDiscount {
 
 extension StoreProductDiscount {
 
-    internal convenience init?(sk1Discount: SK1ProductDiscount) {
-        guard let discount = SK1StoreProductDiscount(sk1Discount: sk1Discount) else { return nil }
-
-        self.init(discount)
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     internal convenience init?(sk2Discount: SK2ProductDiscount, currencyCode: String?) {
         guard let discount = SK2StoreProductDiscount(sk2Discount: sk2Discount,
                                                      currencyCode: currencyCode) else { return nil }
 
         self.init(discount)
-    }
-
-    /// Returns the `SK1ProductDiscount` if this `StoreProductDiscount` represents a `SKProductDiscount`.
-    @objc public var sk1Discount: SK1ProductDiscount? {
-        return (self.discount as? SK1StoreProductDiscount)?.underlyingSK1Discount
     }
 
     /// Returns the `SK2ProductDiscount` if this `StoreProductDiscount` represents a `Product.SubscriptionOffer`.
@@ -272,17 +260,6 @@ extension StoreProductDiscount: Encodable {
 }
 
 extension StoreProductDiscount.DiscountType {
-
-    static func from(sk1Discount: SK1ProductDiscount) -> Self? {
-        switch sk1Discount.type {
-        case .introductory:
-            return .introductory
-        case .subscription:
-            return .promotional
-        @unknown default:
-            return nil
-        }
-    }
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     static func from(sk2Discount: SK2ProductDiscount) -> Self? {

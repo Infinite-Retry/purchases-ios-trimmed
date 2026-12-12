@@ -171,7 +171,6 @@ class CustomerInfoManager {
         case .cachedOrFetched:
             let completionCalled: Bool
             if let infoFromCache = try? self.cachedCustomerInfo(appUserID: appUserID) {
-                Logger.debug(Strings.customerInfo.vending_cache)
                 completionCalled = true
 
                 self.trackGetCustomerInfoResultIfNeeded(trackDiagnostics: trackDiagnostics,
@@ -223,7 +222,6 @@ class CustomerInfoManager {
                 )
 
                 if let infoFromCache = infoFromCache, !isCacheStale {
-                    Logger.debug(Strings.customerInfo.vending_cache)
                     self.trackGetCustomerInfoResultIfNeeded(trackDiagnostics: trackDiagnostics,
                                                             startTime: startTime,
                                                             cacheFetchPolicy: fetchPolicy,
@@ -294,7 +292,6 @@ class CustomerInfoManager {
                 Logger.error(Strings.customerInfo.error_encoding_customerinfo(error))
             }
         } else {
-            Logger.debug(Strings.customerInfo.not_caching_offline_customer_info)
             self.clearCustomerInfoCache(forAppUserID: appUserID)
         }
 
@@ -377,10 +374,6 @@ class CustomerInfoManager {
             // A response for a user that is no longer current (e.g. an anonymous fetch that finished
             // after `logIn`) must not be surfaced as the active user's `CustomerInfo`.
             if let currentAppUserID, currentAppUserID != appUserID {
-                Logger.debug(Strings.customerInfo.not_sending_customerinfo_for_non_current_user(
-                    appUserID: appUserID,
-                    currentAppUserID: currentAppUserID
-                ))
                 return
             }
 
@@ -394,14 +387,6 @@ class CustomerInfoManager {
 
             guard lastSentCustomerInfo != customerInfo || activeEntitlementsChanged else {
                 return
-            }
-
-            if lastSentCustomerInfo == nil {
-                Logger.debug(Strings.customerInfo.sending_latest_customerinfo_to_delegate)
-            } else if lastSentCustomerInfo == customerInfo {
-                Logger.debug(Strings.customerInfo.sending_customerinfo_with_changed_active_entitlements_to_delegate)
-            } else {
-                Logger.debug(Strings.customerInfo.sending_updated_customerinfo_to_delegate)
             }
 
             $0.lastSentCustomerInfo = customerInfo
@@ -524,9 +509,6 @@ private extension CustomerInfoManager {
                 let transactions = await self.transactionFetcher.unfinishedVerifiedTransactions
 
                 if let transactionToPost = transactions.first {
-                    Logger.debug(
-                        Strings.customerInfo.posting_transactions_in_lieu_of_fetching_customerinfo(transactions)
-                    )
 
                     let transactionData = PurchasedTransactionData(
                         presentedOfferingContext: nil,
@@ -612,11 +594,6 @@ private extension CustomerInfoManager {
 
             case let .success(info):
                 self.cache(customerInfo: info, appUserID: appUserID)
-                Logger.rcSuccess(
-                    info.isComputedOffline
-                    ? Strings.customerInfo.customerinfo_updated_offline
-                    : Strings.customerInfo.customerinfo_updated_from_network
-                )
             }
 
             if let completion = completion {
@@ -636,9 +613,6 @@ private extension CustomerInfoManager {
         )
 
         guard !isCacheStale, let customerInfo = try? self.cachedCustomerInfo(appUserID: appUserID) else {
-            Logger.debug(isAppBackgrounded
-                         ? Strings.customerInfo.customerinfo_stale_updating_in_background
-                         : Strings.customerInfo.customerinfo_stale_updating_in_foreground)
             self.fetchAndCacheCustomerInfoData(appUserID: appUserID,
                                                isAppBackgrounded: isAppBackgrounded,
                                                completion: completion)

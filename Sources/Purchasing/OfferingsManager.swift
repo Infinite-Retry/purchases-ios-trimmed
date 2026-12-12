@@ -78,7 +78,6 @@ class OfferingsManager {
             }
 
             let cacheStatus = self.deviceCache.offeringsCacheStatus(isAppBackgrounded: isAppBackgrounded)
-            Logger.debug(Strings.offering.vending_offerings_cache_from_memory)
             if cacheStatus == .stale {
                 // Refresh in the background; the readiness gate below must not delay it.
                 self.updateOfferingsCache(appUserID: appUserID,
@@ -186,7 +185,6 @@ private extension OfferingsManager {
         fetchPolicy: FetchPolicy = .default,
         completion: (@MainActor @Sendable (Result<OfferingsResultData, Error>) -> Void)?
     ) {
-        Logger.debug(Strings.offering.no_cached_offerings_fetching_from_network)
 
         self.systemInfo.isApplicationBackgrounded { isAppBackgrounded in
             self.updateOfferingsCache(appUserID: appUserID,
@@ -234,7 +232,6 @@ private extension OfferingsManager {
             completion: { [cache = self.deviceCache] result in
                 switch result {
                 case let .success(offeringsResultData):
-                    Logger.debug(Strings.offering.vending_offerings_cache_from_disk)
 
                     // Cache in memory but as stale, so it can be re-updated when possible
                     cache.cacheInMemory(offerings: offeringsResultData.offerings)
@@ -324,7 +321,6 @@ private extension OfferingsManager {
         self.createOfferings(from: contents, loadedFromDiskCache: false, fetchPolicy: fetchPolicy) { result in
             switch result {
             case let .success(offeringsResultData):
-                Logger.rcSuccess(Strings.offering.offerings_stale_updated_from_network)
 
                 self.deviceCache.cache(offerings: offeringsResultData.offerings,
                                        fetchResult: fetchResult,
