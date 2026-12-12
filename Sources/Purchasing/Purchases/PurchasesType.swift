@@ -981,20 +981,6 @@ public protocol PurchasesType: AnyObject {
         func syncAttributesAndOfferingsIfNeeded() async throws -> Offerings?
 
         /**
-         * Redeems a web purchase previously parsed from a deep link with ``Purchases/parseAsWebPurchaseRedemption(_:)``.
-         *
-         * - Parameter webPurchaseRedemption: WebPurchaseRedemption object previously parsed from
-         * a URL using ``Purchases/parseAsWebPurchaseRedemption(_:)``
-         * - Parameter completion: The completion block to be called with the updated CustomerInfo
-         * on a successful redemption, or the error if not.
-         * - Seealso: ``Purchases/redeemWebPurchase(_:)``
-         */
-        @objc func redeemWebPurchase(
-            webPurchaseRedemption: WebPurchaseRedemption,
-            completion: @escaping (CustomerInfo?, PublicError?) -> Void
-        )
-
-        /**
          * Fetches the virtual currencies for the current subscriber.
          *
          * - Parameter completion: The callback that is called when the request is complete with a ``VirtualCurrencies``
@@ -1267,16 +1253,6 @@ public protocol PurchasesSwiftType: AnyObject {
     func recordPurchase(
         _ purchaseResult: StoreKit.Product.PurchaseResult
     ) async throws -> StoreTransaction?
-
-    /**
-     * Redeems a web purchase previously parsed from a deep link with ``Purchases/parseAsWebPurchaseRedemption(_:)``
-     *
-     * - Parameter webPurchaseRedemption: Deep link previously parsed from a
-     * URL using ``Purchases/parseAsWebPurchaseRedemption(_:)``
-     */
-    func redeemWebPurchase(
-        _ webPurchaseRedemption: WebPurchaseRedemption
-    ) async -> WebPurchaseRedemptionResult
 
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
         /**

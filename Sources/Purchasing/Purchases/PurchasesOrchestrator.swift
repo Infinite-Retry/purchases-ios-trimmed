@@ -76,7 +76,6 @@ final class PurchasesOrchestrator {
     private let storeMessagesHelper: StoreMessagesHelperType?
     private let winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?
     private let eventsManager: EventsManagerType?
-    private let webPurchaseRedemptionHelper: WebPurchaseRedemptionHelperType
     private let dateProvider: DateProvider
     private let checkpointsManager = Atomic<AnyObject?>(nil)
     private let checkpointResolver: CheckpointWorkflowResolver
@@ -159,7 +158,6 @@ final class PurchasesOrchestrator {
                      diagnosticsTracker: DiagnosticsTrackerType?,
                      winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?,
                      eventsManager: EventsManagerType?,
-                     webPurchaseRedemptionHelper: WebPurchaseRedemptionHelperType,
                      checkpointResolver: CheckpointWorkflowResolver = DisabledCheckpointWorkflowResolver(),
                      dateProvider: DateProvider = DateProvider(),
                      notificationCenter: NotificationCenter = .default
@@ -188,7 +186,6 @@ final class PurchasesOrchestrator {
             winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
             eventsManager: eventsManager,
             storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-            webPurchaseRedemptionHelper: webPurchaseRedemptionHelper,
             checkpointResolver: checkpointResolver,
             dateProvider: dateProvider,
             notificationCenter: notificationCenter
@@ -249,7 +246,6 @@ final class PurchasesOrchestrator {
          winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?,
          eventsManager: EventsManagerType?,
          storeKit2ProductPurchaser: StoreKit2ProductPurchaserType,
-         webPurchaseRedemptionHelper: WebPurchaseRedemptionHelperType,
          checkpointResolver: CheckpointWorkflowResolver = DisabledCheckpointWorkflowResolver(),
          dateProvider: DateProvider = DateProvider(),
          notificationCenter: NotificationCenter = .default
@@ -277,7 +273,6 @@ final class PurchasesOrchestrator {
         self.winBackOfferEligibilityCalculator = winBackOfferEligibilityCalculator
         self.eventsManager = eventsManager
         self.storeKit2ProductPurchaser = storeKit2ProductPurchaser
-        self.webPurchaseRedemptionHelper = webPurchaseRedemptionHelper
         self.checkpointResolver = checkpointResolver
         self.dateProvider = dateProvider
         self.notificationCenter = notificationCenter
@@ -331,42 +326,6 @@ final class PurchasesOrchestrator {
 
     deinit {
         Logger.verbose(Strings.purchase.purchases_orchestrator_deinit(self))
-    }
-
-    func redeemWebPurchase(_ webPurchaseRedemption: WebPurchaseRedemption) async -> WebPurchaseRedemptionResult {
-        return await self.webPurchaseRedemptionHelper.handleRedeemWebPurchase(
-            redemptionToken: webPurchaseRedemption.redemptionToken
-        )
-    }
-
-    func redeemWebPurchase(
-        webPurchaseRedemption: WebPurchaseRedemption,
-        completion: @escaping (CustomerInfo?, PublicError?) -> Void
-    ) {
-        Task {
-            let result = await self.redeemWebPurchase(webPurchaseRedemption)
-            switch result {
-
-            case let .success(customerInfo):
-                completion(customerInfo, nil)
-            case let .error(error):
-                completion(nil, error)
-            case .invalidToken:
-                let userInfo: [String: Any] = [:]
-                let error = PurchasesError(error: .invalidWebPurchaseToken, userInfo: userInfo)
-                completion(nil, error.asPublicError)
-            case .purchaseBelongsToOtherUser:
-                let userInfo: [String: Any] = [:]
-                let error = PurchasesError(error: .purchaseBelongsToOtherUser, userInfo: userInfo)
-                completion(nil, error.asPublicError)
-            case let .expired(obfuscatedEmail):
-                let userInfo: [NSError.UserInfoKey: Any] = [
-                    .obfuscatedEmail: obfuscatedEmail
-                ]
-                let error = PurchasesError(error: .expiredWebPurchaseToken, userInfo: userInfo)
-                completion(nil, error.asPublicError)
-            }
-        }
     }
 
     func restorePurchases(completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)?) {

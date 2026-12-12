@@ -23,7 +23,6 @@ class Backend {
     let customer: CustomerAPI
     let internalAPI: InternalAPI
     let customerCenterConfig: CustomerCenterConfigAPI
-    let redeemWebPurchaseAPI: RedeemWebPurchaseAPI
     let externalPurchaseTokenAPI: ExternalPurchaseTokenAPI
     let virtualCurrenciesAPI: VirtualCurrenciesAPI
     let adsAPI: AdsAPI
@@ -88,7 +87,6 @@ class Backend {
         let offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
         let internalAPI = InternalAPI(backendConfig: backendConfig)
         let customerCenterConfig = CustomerCenterConfigAPI(backendConfig: backendConfig)
-        let redeemWebPurchaseAPI = RedeemWebPurchaseAPI(backendConfig: backendConfig)
         let externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: lanes[.checkout])
         let virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
         let adsAPI = AdsAPI(backendConfig: backendConfig)
@@ -103,7 +101,6 @@ class Backend {
                   offlineEntitlements: offlineEntitlements,
                   internalAPI: internalAPI,
                   customerCenterConfig: customerCenterConfig,
-                  redeemWebPurchaseAPI: redeemWebPurchaseAPI,
                   externalPurchaseTokenAPI: externalPurchaseTokenAPI,
                   virtualCurrenciesAPI: virtualCurrenciesAPI,
                   adsAPI: adsAPI,
@@ -119,7 +116,6 @@ class Backend {
                   offlineEntitlements: OfflineEntitlementsAPI,
                   internalAPI: InternalAPI,
                   customerCenterConfig: CustomerCenterConfigAPI,
-                  redeemWebPurchaseAPI: RedeemWebPurchaseAPI,
                   externalPurchaseTokenAPI: ExternalPurchaseTokenAPI,
                   virtualCurrenciesAPI: VirtualCurrenciesAPI,
                   adsAPI: AdsAPI,
@@ -134,7 +130,6 @@ class Backend {
         self.offlineEntitlements = offlineEntitlements
         self.internalAPI = internalAPI
         self.customerCenterConfig = customerCenterConfig
-        self.redeemWebPurchaseAPI = redeemWebPurchaseAPI
         self.externalPurchaseTokenAPI = externalPurchaseTokenAPI
         self.virtualCurrenciesAPI = virtualCurrenciesAPI
         self.adsAPI = adsAPI

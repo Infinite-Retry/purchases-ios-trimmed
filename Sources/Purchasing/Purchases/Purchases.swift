@@ -817,9 +817,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     diagnosticsTracker: diagnosticsTracker,
                     winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
                     eventsManager: eventsManager,
-                    webPurchaseRedemptionHelper: WebPurchaseRedemptionHelper(backend: backend,
-                                                                             identityManager: identityManager,
-                                                                             customerInfoManager: customerInfoManager),
                     checkpointResolver: checkpointResolver
                 )
             } else {
@@ -847,9 +844,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
                     eventsManager: eventsManager,
                     storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-                    webPurchaseRedemptionHelper: WebPurchaseRedemptionHelper(backend: backend,
-                                                                             identityManager: identityManager,
-                                                                             customerInfoManager: customerInfoManager),
                     checkpointResolver: checkpointResolver
                 )
             }
@@ -1179,12 +1173,6 @@ extension Purchases {
 // MARK: Identity
 
 public extension Purchases {
-
-    /// Parses a deep link URL to verify it's a RevenueCat web purchase redemption link
-    /// - Seealso: ``Purchases/redeemWebPurchase(_:)``
-    @objc static func parseAsWebPurchaseRedemption(_ url: URL) -> WebPurchaseRedemption? {
-        return DeepLinkParser.parseAsWebPurchaseRedemption(url)
-    }
 
     @objc var appUserID: String { self.identityManager.currentAppUserID }
 
@@ -1826,17 +1814,6 @@ public extension Purchases {
         }
     }
 
-    func redeemWebPurchase(
-        webPurchaseRedemption: WebPurchaseRedemption,
-        completion: @escaping (CustomerInfo?, PublicError?) -> Void
-    ) {
-        self.purchasesOrchestrator.redeemWebPurchase(webPurchaseRedemption: webPurchaseRedemption,
-                                                     completion: completion)
-    }
-
-    func redeemWebPurchase(_ webPurchaseRedemption: WebPurchaseRedemption) async -> WebPurchaseRedemptionResult {
-        return await self.purchasesOrchestrator.redeemWebPurchase(webPurchaseRedemption)
-    }
 }
 
 // MARK: - Virtual Currencies

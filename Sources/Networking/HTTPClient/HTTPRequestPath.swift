@@ -400,12 +400,6 @@ extension HTTPRequest.Path {
                                                          needsNonceForSigning: true,
                                                          pathComponent: "customer/virtual_currencies/spend")
 
-    static let postRedeemWebPurchase = HTTPRequest.Path(name: "post_redeem_web_purchase",
-                                                        etagBehavior: .send,
-                                                        supportsSignatureVerification: true,
-                                                        needsNonceForSigning: true,
-                                                        pathComponent: "subscribers/redeem_purchase")
-
     static let postExternalPurchaseToken = HTTPRequest.Path(name: "post_external_purchase_token",
                                                             authenticated: true,
                                                             etagBehavior: .ignore,
