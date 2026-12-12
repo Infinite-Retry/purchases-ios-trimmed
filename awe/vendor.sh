@@ -20,6 +20,8 @@ rm -rf -- "$target"
 mkdir -p "$target"
 rsync -a --exclude DocCDocumentation --exclude Info.plist --exclude RevenueCat.h "$fork/Sources" "$target/"
 cp "$fork/LICENSE" "$target/LICENSE"
+# The row AWE's license screen reads: name, version, repository, license file.
+printf 'RevenueCat\t5.105.0\tRevenueCat/purchases-ios\tLICENSE\n' >"$target/index.tsv"
 
 cat >"$target/Package.swift" <<MANIFEST
 // swift-tools-version:5.9
