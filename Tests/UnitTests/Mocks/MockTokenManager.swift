@@ -106,6 +106,30 @@ class MockTokenManager: TokenManager {
         return self.stubbedIDToken
     }
 
+    // MARK: - handleTokenRefreshResponse(_:)
+
+    override func handleTokenRefreshResponse(_ result: VerifiedHTTPResponse<TokenResponse>.Result) -> Bool {
+        // `idToken(for:)` is stubbed, so mirror the ID token that a successful refresh stores
+        if case .success(let response) = result, response.httpStatusCode == .success {
+            self.stubbedIDToken = response.body.idToken
+        }
+        return super.handleTokenRefreshResponse(result)
+    }
+
+    // MARK: - refreshToken(for:)
+
+    var stubbedRefreshToken: String?
+    // atomic: lanes call this concurrently when several requests get a 401 at once
+    private let refreshTokenForParameters: Atomic<[String]> = .init([])
+    var invokedRefreshTokenFor: Bool { !self.invokedRefreshTokenForParametersList.isEmpty }
+    var invokedRefreshTokenForCount: Int { self.invokedRefreshTokenForParametersList.count }
+    var invokedRefreshTokenForParametersList: [String] { self.refreshTokenForParameters.value }
+
+    override func refreshToken(for user: String) -> String? {
+        self.refreshTokenForParameters.modify { $0.append(user) }
+        return self.stubbedRefreshToken
+    }
+
     // MARK: - saveTokens(refreshToken:accessToken:idToken:for:)
 
     typealias SaveTokensParameters = (refreshToken: String?, accessToken: String, idToken: String?, userID: String)

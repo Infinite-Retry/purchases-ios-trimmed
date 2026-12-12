@@ -1673,6 +1673,7 @@ typedef SWIFT_ENUM_NAMED(NSInteger, RCPurchasesErrorCode, "ErrorCode", open) {
   RCPurchaseBelongsToOtherUser SWIFT_COMPILE_NAME("purchaseBelongsToOtherUser") = 40,
   RCExpiredWebPurchaseToken SWIFT_COMPILE_NAME("expiredWebPurchaseToken") = 41,
   RCTestStoreSimulatedPurchaseError SWIFT_COMPILE_NAME("testStoreSimulatedPurchaseError") = 42,
+  RCItemNotPurchasedError SWIFT_COMPILE_NAME("itemNotPurchasedError") = 43,
 };
 static NSString * _Nonnull const RCPurchasesErrorCodeDomain = @"RevenueCat.ErrorCode";
 
@@ -2108,7 +2109,7 @@ SWIFT_CLASS_NAMED("Package")
 /// returns:
 /// an optional description of the packageType.
 + (NSString * _Nullable)stringFrom:(enum RCPackageType)packageType SWIFT_WARN_UNUSED_RESULT;
-/// \param string A string that maps to a enumeration value of type <code>PackageType</code>
+/// \param string A string that maps to an enumeration value of type <code>PackageType</code>
 ///
 ///
 /// returns:
@@ -2181,7 +2182,7 @@ SWIFT_CLASS("_TtC10RevenueCat19PaymentQueueWrapper")
 typedef SWIFT_ENUM_NAMED(NSInteger, RCPeriodType, "PeriodType", open) {
 /// If the entitlement is not under an introductory or trial period.
   RCNormal SWIFT_COMPILE_NAME("normal") = 0,
-/// If the entitlement is under a introductory price period.
+/// If the entitlement is under an introductory price period.
   RCIntro SWIFT_COMPILE_NAME("intro") = 1,
 /// If the entitlement is under a trial period.
   RCTrial SWIFT_COMPILE_NAME("trial") = 2,
@@ -2448,6 +2449,27 @@ SWIFT_CLASS_NAMED("Builder")
 /// \param introductoryOfferEligibilityJWS The <code>introductoryOfferEligibilityJWS</code> to apply to the purchase.
 ///
 - (nonnull instancetype)withIntroductoryOfferEligibilityJWS:(NSString * _Nonnull)introductoryOfferEligibilityJWS SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=2.4) SWIFT_AVAILABILITY(watchos,introduced=11.4) SWIFT_AVAILABILITY(tvos,introduced=18.4) SWIFT_AVAILABILITY(macos,introduced=15.4) SWIFT_AVAILABILITY(ios,introduced=15.0);
+/// Sets the number of seats to purchase for a multiseat subscription.
+/// Not supported for Test Store products.
+/// Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+/// Requires that you build your app with Xcode 27.3+. If your app is built with an earlier version
+/// of Xcode, purchases that include seats fail with <code>ErrorCode/unsupportedError</code>.
+/// \param seats The number of seats the purchase should grant.
+/// If not specified, the purchase is made without a seat count.
+///
+- (nonnull instancetype)withSeats:(NSInteger)seats SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=1.0) SWIFT_AVAILABILITY(watchos,introduced=9.0) SWIFT_AVAILABILITY(tvos,introduced=16.0) SWIFT_AVAILABILITY(macos,introduced=13.0) SWIFT_AVAILABILITY(ios,introduced=16.0);
+/// Suppresses the store’s multiseat invitation sheet that the system presents after
+/// a multiseat subscription purchase with Apple-hosted invitations.
+/// Only applied to StoreKit 2 purchases. This option is ignored for StoreKit 1 purchases
+/// and Test Store products.
+/// Availability: iOS 16.0+, macOS 13.0+, tvOS 16.0+, watchOS 9.0+, visionOS 1.0+
+/// Suppressing the invitation sheet is supported on iOS 16+, but requires that you
+/// build your app with Xcode 27.3+. If your app is built with an earlier version
+/// of Xcode, this option is ignored.
+/// \param suppressStoreMultiSeatInvitationSheet Whether to suppress
+/// the system invitation sheet. If not specified, the store’s default behavior is used.
+///
+- (nonnull instancetype)withSuppressStoreMultiSeatInvitationSheet:(BOOL)suppressStoreMultiSeatInvitationSheet SWIFT_WARN_UNUSED_RESULT SWIFT_AVAILABILITY(visionos,introduced=1.0) SWIFT_AVAILABILITY(watchos,introduced=9.0) SWIFT_AVAILABILITY(tvos,introduced=16.0) SWIFT_AVAILABILITY(macos,introduced=13.0) SWIFT_AVAILABILITY(ios,introduced=16.0);
 /// Generate a <code>Configuration</code> object given the values configured by this builder.
 - (RCPurchaseParams * _Nonnull)build SWIFT_WARN_UNUSED_RESULT;
 - (nonnull instancetype)init SWIFT_UNAVAILABLE;
@@ -2461,6 +2483,7 @@ SWIFT_CLASS_NAMED("PurchaserInfo") SWIFT_AVAILABILITY(macos,obsoleted=1,message=
 
 @protocol RCPurchasesDelegate;
 @class RCStorefront;
+@class NSWindow;
 @class RCWebPurchaseRedemption;
 @class RCVirtualCurrencies;
 /// Interface for <code>Purchases</code>.
@@ -3166,6 +3189,34 @@ SWIFT_PROTOCOL_NAMED("PurchasesType")
 /// the <code>CustomerInfo</code> will be opened. If <code>CustomerInfo/managementURL</code> is not available,
 /// the App Store’s subscription management section will be opened.
 - (void)showManageSubscriptionsWithCompletionHandler:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(macos,introduced=10.15) SWIFT_AVAILABILITY(ios,introduced=13.0) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable);
+/// Presents the App Store’s multi-seat invitation sheet for the subscription group of the given product,
+/// allowing the subscriber to invite other people to share the seats of their multi-seat subscription.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param storeProduct A multi-seat subscription <code>StoreProduct</code>. The sheet is presented for the
+/// product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// An <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatInvitationSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+/// Presents the App Store’s multi-seat invitation sheet for the subscription group of the given package’s
+/// product, allowing the subscriber to invite other people to share the seats of their multi-seat subscription.
+/// note:
+/// If the user dismisses the sheet, this method returns normally without throwing.
+/// In Objective-C, the completion handler is called with a <code>nil</code> error.
+/// \param package A <code>Package</code> whose <code>Package/storeProduct</code> is a multi-seat subscription.
+/// The sheet is presented for the product’s subscription group.
+///
+/// \param window The <code>NSWindow</code> to present the sheet from.
+///
+///
+/// throws:
+/// An <code>Error</code> if the sheet can’t be presented.
+- (void)presentMultiSeatInvitationSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
 /// <code>Attribution</code> object that is responsible for all explicit attribution APIs
 /// as well as subscriber attributes that RevenueCat offers.
 /// <h4>Example:</h4>
@@ -3472,6 +3523,11 @@ SWIFT_PROTOCOL("_TtP10RevenueCat29PurchasesOrchestratorDelegate_")
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+- (void)presentMultiSeatInvitationSheetForStoreProduct:(RCStoreProduct * _Nonnull)storeProduct fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+- (void)presentMultiSeatInvitationSheetForPackage:(RCPackage * _Nonnull)package fromWindow:(NSWindow * _Nonnull)window completion:(void (^ _Nonnull)(NSError * _Nullable))completionHandler SWIFT_AVAILABILITY(visionos,unavailable) SWIFT_AVAILABILITY(tvos,unavailable) SWIFT_AVAILABILITY(watchos,unavailable) SWIFT_AVAILABILITY(ios,unavailable) SWIFT_AVAILABILITY(macos,introduced=27.3);
+@end
+
+@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
 SWIFT_CLASS_PROPERTY(@property (nonatomic, class, strong) RCPlatformInfo * _Nullable platformInfo;)
 + (RCPlatformInfo * _Nullable)platformInfo SWIFT_WARN_UNUSED_RESULT;
 + (void)setPlatformInfo:(RCPlatformInfo * _Nullable)value;
@@ -3506,6 +3562,34 @@ SWIFT_AVAILABILITY(visionos,introduced=2.0) SWIFT_AVAILABILITY(watchos,introduce
 /// offers for the provided product.
 ///
 - (void)eligibleWinBackOffersForPackage:(RCPackage * _Nonnull)package completion:(void (^ _Nonnull)(NSArray<RCWinBackOffer *> * _Nullable, NSError * _Nullable))completion SWIFT_AVAILABILITY(visionos,introduced=2.0) SWIFT_AVAILABILITY(watchos,introduced=11.0) SWIFT_AVAILABILITY(tvos,introduced=18.0) SWIFT_AVAILABILITY(macos,introduced=15.0) SWIFT_AVAILABILITY(ios,introduced=18.0);
+@end
+
+@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
+/// Enable debug logging. Useful for debugging issues with the lovely team @RevenueCat.
+SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DEPRECATED_MSG("use Purchases.logLevel instead");)
++ (BOOL)debugLogsEnabled SWIFT_WARN_UNUSED_RESULT;
++ (void)setDebugLogsEnabled:(BOOL)newValue;
+/// Deprecated
+@property (nonatomic) BOOL allowSharingAppStoreAccount SWIFT_DEPRECATED_MSG("\n    Configure behavior through the RevenueCat dashboard instead. If you have configured the \"Legacy\" restore\n    behavior in the [RevenueCat Dashboard](app.revenuecat.com) and are currently setting this to `true`, keep\n    this setting active.\n    ");
+/// Deprecated. Where responsibility for completing purchase transactions lies.
+@property (nonatomic) BOOL finishTransactions SWIFT_DEPRECATED_MSG("Use ``purchasesAreCompletedBy`` instead.");
+/// Deprecated
++ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
+/// Send your attribution data to RevenueCat so you can track the revenue generated by your different campaigns.
+/// <h4>Related articles</h4>
+/// <ul>
+///   <li>
+///     <a href="https://docs.revenuecat.com/docs/attribution">Attribution</a>
+///   </li>
+/// </ul>
+/// \param data Dictionary provided by the network.
+///
+/// \param network Enum for the network the data is coming from, see <code>AttributionNetwork</code> for supported
+/// networks.
+///
+/// \param networkUserId User Id that should be sent to the network. Default is the current App User Id.
+///
++ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network forNetworkUserId:(NSString * _Nullable)networkUserId SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
@@ -3609,34 +3693,6 @@ SWIFT_AVAILABILITY(visionos,introduced=2.0) SWIFT_AVAILABILITY(watchos,introduce
 /// returns:
 /// An instantiated <code>Purchases</code> object that has been set as a singleton.
 + (RCPurchases * _Nonnull)configureWithAPIKey:(NSString * _Nonnull)apiKey appUserID:(NSString * _Nullable)appUserID purchasesAreCompletedBy:(enum RCPurchasesAreCompletedBy)purchasesAreCompletedBy storeKitVersion:(enum RCStoreKitVersion)storeKitVersion;
-@end
-
-@interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
-/// Enable debug logging. Useful for debugging issues with the lovely team @RevenueCat.
-SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DEPRECATED_MSG("use Purchases.logLevel instead");)
-+ (BOOL)debugLogsEnabled SWIFT_WARN_UNUSED_RESULT;
-+ (void)setDebugLogsEnabled:(BOOL)newValue;
-/// Deprecated
-@property (nonatomic) BOOL allowSharingAppStoreAccount SWIFT_DEPRECATED_MSG("\n    Configure behavior through the RevenueCat dashboard instead. If you have configured the \"Legacy\" restore\n    behavior in the [RevenueCat Dashboard](app.revenuecat.com) and are currently setting this to `true`, keep\n    this setting active.\n    ");
-/// Deprecated. Where responsibility for completing purchase transactions lies.
-@property (nonatomic) BOOL finishTransactions SWIFT_DEPRECATED_MSG("Use ``purchasesAreCompletedBy`` instead.");
-/// Deprecated
-+ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
-/// Send your attribution data to RevenueCat so you can track the revenue generated by your different campaigns.
-/// <h4>Related articles</h4>
-/// <ul>
-///   <li>
-///     <a href="https://docs.revenuecat.com/docs/attribution">Attribution</a>
-///   </li>
-/// </ul>
-/// \param data Dictionary provided by the network.
-///
-/// \param network Enum for the network the data is coming from, see <code>AttributionNetwork</code> for supported
-/// networks.
-///
-/// \param networkUserId User Id that should be sent to the network. Default is the current App User Id.
-///
-+ (void)addAttributionData:(NSDictionary<NSString *, id> * _Nonnull)data fromNetwork:(enum RCAttributionNetwork)network forNetworkUserId:(NSString * _Nullable)networkUserId SWIFT_DEPRECATED_MSG("Use the set<NetworkId> functions instead");
 @end
 
 @interface RCPurchases (SWIFT_EXTENSION(RevenueCat))
@@ -3814,7 +3870,7 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL debugLogsEnabled SWIFT_DE
 /// use <code>Purchases/checkPromotionalDiscountEligibility(forProductDiscount:product:completion:)</code>.
 /// note:
 /// Subscription groups are automatically collected for determining eligibility. If RevenueCat can’t
-/// definitively compute the eligibilty, most likely because of missing group information, it will return
+/// definitively compute the eligibility, most likely because of missing group information, it will return
 /// <code>IntroEligibilityStatus/unknown</code>. The best course of action on unknown status is to display the non-intro
 /// pricing, to not create a misleading situation. To avoid this, make sure you are testing with the latest
 /// version of iOS so that the subscription group can be collected by the SDK.
@@ -4554,7 +4610,7 @@ SWIFT_CLASS_NAMED("SubscriptionInfo")
 @property (nonatomic, readonly) enum RCStore store;
 /// Whether or not the purchase was made in sandbox mode.
 @property (nonatomic, readonly) BOOL isSandbox;
-/// Date when RevenueCat detected that auto-renewal was turned off for this subsription.
+/// Date when RevenueCat detected that auto-renewal was turned off for this subscription.
 /// Note the subscription may still be active, check the <code>expiresDate</code> attribute.
 @property (nonatomic, readonly, copy) NSDate * _Nullable unsubscribeDetectedAt;
 /// Date when RevenueCat detected any billing issues with this subscription.

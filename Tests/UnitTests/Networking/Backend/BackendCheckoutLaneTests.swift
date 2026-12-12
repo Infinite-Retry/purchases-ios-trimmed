@@ -192,7 +192,10 @@ final class BackendCheckoutLaneParallelTests: TestCase {
 
     func testConcurrent401sAcrossLanesTriggerExactlyOneTokenRefresh() throws {
         let tokenManager = MockTokenManager(enabled: true)
-        tokenManager.stubbedCurrentRefreshToken = "refresh-token"
+        // a refresh needs a current user to own the refresh token
+        let userProvider = MockCurrentUserProvider(mockAppUserID: Self.userID)
+        tokenManager.currentUserProvider = userProvider
+        tokenManager.stubbedRefreshToken = "refresh-token"
         tokenManager.stubbedCurrentAccessToken = "stale-access-token"
 
         let backend = Self.makeBackend(tokenManager: tokenManager)

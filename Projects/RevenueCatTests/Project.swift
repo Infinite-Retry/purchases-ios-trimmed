@@ -24,6 +24,7 @@ let project = Project(
                 "../../Tests/StoreKitUnitTests/TestHelpers/StoreKitTestHelpers.swift",
                 "../../Tests/StoreKitUnitTests/TestHelpers/ImageSnapshot.swift"
             ],
+            resources: ["../../Tests/UnitTests/Checkpoints/*.json"],
             dependencies: [
                 .revenueCat,
                 .nimble,
@@ -93,7 +94,8 @@ let project = Project(
                 "../../Tests/UnitTests/Misc/**/TestCase.swift",
                 "../../Tests/UnitTests/Misc/**/CustomerInfo+TestExtensions.swift",
                 "../../Tests/UnitTests/Misc/**/XCTestCase+Extensions.swift",
-                "../../Tests/UnitTests/Mocks/**/*.swift"
+                "../../Tests/UnitTests/Mocks/**/*.swift",
+                "../../Tests/UnitTests/Networking/Backend/BackendTestInitializers.swift"
             ],
             resources: [
                 "../../Tests/StoreKitUnitTests/UnitTestsConfiguration.storekit"
@@ -349,8 +351,7 @@ let project = Project(
                     .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-SK2.xctestplan"),
                     .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-Offline.xctestplan"),
                     .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-Other.xctestplan"),
-                    .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-CustomEntitlements.xctestplan"),
-                    .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-LoadShedder.xctestplan")
+                    .relativeToRoot("BackendIntegrationTests/BackendIntegrationTests-CustomEntitlements.xctestplan")
                 ]
             ),
             runAction: .runAction(

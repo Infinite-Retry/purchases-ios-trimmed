@@ -150,20 +150,24 @@ public extension SubscriptionPeriod {
 
 extension SubscriptionPeriod {
 
-    func pricePerDay(withTotalPrice price: Decimal) -> Decimal {
-        return self.pricePerPeriod(for: self.unitsPerDay, totalPrice: price)
+    /// Calculates the daily equivalent of a total price, rounded down to the requested currency precision.
+    @_spi(Internal) public func pricePerDay(withTotalPrice price: Decimal, fractionDigits: Int) -> Decimal {
+        return self.pricePerPeriod(for: self.unitsPerDay, totalPrice: price, fractionDigits: fractionDigits)
     }
 
-    func pricePerWeek(withTotalPrice price: Decimal) -> Decimal {
-        return self.pricePerPeriod(for: self.unitsPerWeek, totalPrice: price)
+    /// Calculates the weekly equivalent of a total price, rounded down to the requested currency precision.
+    @_spi(Internal) public func pricePerWeek(withTotalPrice price: Decimal, fractionDigits: Int) -> Decimal {
+        return self.pricePerPeriod(for: self.unitsPerWeek, totalPrice: price, fractionDigits: fractionDigits)
     }
 
-    func pricePerMonth(withTotalPrice price: Decimal) -> Decimal {
-        return self.pricePerPeriod(for: self.unitsPerMonth, totalPrice: price)
+    /// Calculates the monthly equivalent of a total price, rounded down to the requested currency precision.
+    @_spi(Internal) public func pricePerMonth(withTotalPrice price: Decimal, fractionDigits: Int) -> Decimal {
+        return self.pricePerPeriod(for: self.unitsPerMonth, totalPrice: price, fractionDigits: fractionDigits)
     }
 
-    func pricePerYear(withTotalPrice price: Decimal) -> Decimal {
-        return self.pricePerPeriod(for: self.unitsPerYear, totalPrice: price)
+    /// Calculates the yearly equivalent of a total price, rounded down to the requested currency precision.
+    @_spi(Internal) public func pricePerYear(withTotalPrice price: Decimal, fractionDigits: Int) -> Decimal {
+        return self.pricePerPeriod(for: self.unitsPerYear, totalPrice: price, fractionDigits: fractionDigits)
     }
 
     private var unitsPerDay: Decimal {
@@ -202,22 +206,24 @@ extension SubscriptionPeriod {
         }
     }
 
-    private func pricePerPeriod(for units: Decimal, totalPrice: Decimal) -> Decimal {
+    private func pricePerPeriod(for units: Decimal, totalPrice: Decimal, fractionDigits: Int) -> Decimal {
         let periods: Decimal = units * Decimal(self.value)
 
         return (totalPrice as NSDecimalNumber)
             .dividing(by: periods as NSDecimalNumber,
-                      withBehavior: Self.roundingBehavior) as Decimal
+                      withBehavior: Self.roundingBehavior(fractionDigits: fractionDigits)) as Decimal
     }
 
-    private static let roundingBehavior = NSDecimalNumberHandler(
-        roundingMode: .down,
-        scale: 2,
-        raiseOnExactness: false,
-        raiseOnOverflow: false,
-        raiseOnUnderflow: false,
-        raiseOnDivideByZero: false
-    )
+    private static func roundingBehavior(fractionDigits: Int) -> NSDecimalNumberHandler {
+        return NSDecimalNumberHandler(
+            roundingMode: .down,
+            scale: Int16(clamping: fractionDigits),
+            raiseOnExactness: false,
+            raiseOnOverflow: false,
+            raiseOnUnderflow: false,
+            raiseOnDivideByZero: false
+        )
+    }
 
 }
 

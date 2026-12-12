@@ -12,12 +12,20 @@
 //  Created by Andrés Boedo on 1/9/21.
 
 import Nimble
-@testable @_spi(Internal) import RevenueCat
+@testable @_spi(Internal) @_spi(Experimental) import RevenueCat
 import StoreKitTest
 import XCTest
 
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class StoreProductTests: StoreKitConfigTestCase {
+
+    private struct LocalizedPricePerMonthTestData {
+        let price: Decimal
+        let currencyCode: String
+        let locale: String
+        let numericPrice: String
+        let localizedPrice: String
+    }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testSK2AndStoreProductDetailsAreEquivalent() async throws {
@@ -329,6 +337,58 @@ class StoreProductTests: StoreKitConfigTestCase {
         expect(storeProduct.localizedPricePerMonth) == "$17.33"
         expect(storeProduct.localizedPricePerYear) == "$208.04"
     }
+
+    func testLocalizedPricePerMonthUsesCurrencyPrecisionWithoutChangingNumericPrice() {
+        let tests: [LocalizedPricePerMonthTestData] = [
+            .init(price: 9800, currencyCode: "JPY", locale: "ja_JP",
+                  numericPrice: "816.66", localizedPrice: "¥816"),
+            .init(price: 59000, currencyCode: "KRW", locale: "ko_KR",
+                  numericPrice: "4916.66", localizedPrice: "₩4,916"),
+            .init(price: 9.999, currencyCode: "KWD", locale: "en_US",
+                  numericPrice: "0.83", localizedPrice: "KWD 0.833"),
+            .init(price: 29.99, currencyCode: "USD", locale: "en_US",
+                  numericPrice: "2.49", localizedPrice: "$2.49"),
+            .init(price: 29.99, currencyCode: "EUR", locale: "de_DE",
+                  numericPrice: "2.49", localizedPrice: "2,49 €")
+        ]
+
+        for test in tests {
+            let product = TestStoreProduct(
+                localizedTitle: "product",
+                price: test.price,
+                currencyCode: test.currencyCode,
+                localizedPriceString: "",
+                productIdentifier: "identifier",
+                productType: .autoRenewableSubscription,
+                localizedDescription: "",
+                subscriptionPeriod: SubscriptionPeriod(value: 1, unit: .year),
+                locale: .init(identifier: test.locale)
+            )
+            let storeProduct = product.toStoreProduct()
+
+            expect(storeProduct.pricePerMonth) == NSDecimalNumber(string: test.numericPrice)
+            expect(storeProduct.localizedPricePerMonth) == test.localizedPrice
+        }
+    }
+
+    func testLocalizedPricePerWeekUsesCurrencyPrecisionWithoutChangingNumericPrice() {
+        let product = TestStoreProduct(
+            localizedTitle: "product",
+            price: 9800,
+            currencyCode: "JPY",
+            localizedPriceString: "¥9,800",
+            productIdentifier: "identifier",
+            productType: .autoRenewableSubscription,
+            localizedDescription: "",
+            subscriptionPeriod: SubscriptionPeriod(value: 1, unit: .year),
+            locale: .init(identifier: "ja_JP")
+        )
+        let storeProduct = product.toStoreProduct()
+
+        expect(storeProduct.pricePerWeek) == NSDecimalNumber(string: "187.94")
+        expect(storeProduct.localizedPricePerWeek) == "¥187"
+    }
+
 }
 
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)

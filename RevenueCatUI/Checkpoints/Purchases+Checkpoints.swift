@@ -94,7 +94,67 @@ public extension Purchases {
             errorDialogFactory: nil,
             presentationContext: nil
         )
-        self.performCheckpoint(identifier, params: params, onPassed: onPassed)
+        self.performCheckpoint(.init(identifier: identifier, params: params), onPassed: onPassed)
+    }
+
+    /// Starts a checkpoint and signals when its invocation has ended.
+    @_spi(Internal)
+    @MainActor
+    func checkpoint(
+        _ identifier: String,
+        customVariables: [String: CustomVariableValue] = [:],
+        presentationMode: FlowPresentationMode = .default,
+        paywallPresenter: PaywallPresentationHandler? = nil,
+        errorDialogFactory: ErrorDialogFactory?,
+        onInvocationEnd: @escaping @MainActor () -> Void,
+        _ onPassed: @escaping (CheckpointResult) -> Void
+    ) {
+        let params = CheckpointCallParams(
+            customVariables: customVariables,
+            presentationMode: presentationMode,
+            paywallPresenter: paywallPresenter,
+            errorDialogFactory: errorDialogFactory,
+            presentationContext: nil
+        )
+        self.performCheckpoint(
+            .init(identifier: identifier, params: params, listener: nil, onEnd: onInvocationEnd),
+            onPassed: onPassed
+        )
+    }
+
+    /// Starts a checkpoint with an invocation listener and an internal end callback.
+    /// - Parameters:
+    ///   - identifier: The checkpoint identifier configured in the RevenueCat dashboard.
+    ///   - customVariables: Values usable in checkpoint targeting rules, feature events, and the presented flow.
+    ///   - presentationMode: How the SDK presents a matching workflow or its own paywall. Defaults to a sheet.
+    ///   - paywallPresenter: A custom presenter used if this checkpoint selects an offering.
+    ///   - errorDialogFactory: A factory for checkpoint error dialogs, overriding the global error presenter.
+    ///   - listener: A listener for events from this checkpoint invocation.
+    ///   - onInvocationEnd: Called on the main actor when the invocation ends, including silent exits.
+    ///   - onPassed: Called on the main actor when the checkpoint passes, before `onInvocationEnd`.
+    @_spi(Internal)
+    @MainActor
+    func checkpoint(
+        _ identifier: String,
+        customVariables: [String: CustomVariableValue] = [:],
+        presentationMode: FlowPresentationMode = .default,
+        paywallPresenter: PaywallPresentationHandler? = nil,
+        errorDialogFactory: ErrorDialogFactory?,
+        listener: CheckpointListener,
+        onInvocationEnd: @escaping @MainActor () -> Void,
+        _ onPassed: @escaping @MainActor (CheckpointResult) -> Void
+    ) {
+        let params = CheckpointCallParams(
+            customVariables: customVariables,
+            presentationMode: presentationMode,
+            paywallPresenter: paywallPresenter,
+            errorDialogFactory: errorDialogFactory,
+            presentationContext: nil
+        )
+        self.performCheckpoint(
+            .init(identifier: identifier, params: params, listener: listener, onEnd: onInvocationEnd),
+            onPassed: onPassed
+        )
     }
 
     /// Passes a checkpoint and presents SDK-owned UI in a specific window scene.
@@ -127,7 +187,7 @@ public extension Purchases {
             errorDialogFactory: nil,
             presentationContext: .init(scene: windowScene)
         )
-        self.performCheckpoint(identifier, params: params, onPassed: onPassed)
+        self.performCheckpoint(.init(identifier: identifier, params: params), onPassed: onPassed)
     }
 
 }
@@ -157,7 +217,21 @@ public extension Purchases {
             errorDialogFactory: errorDialogFactory,
             presentationContext: nil
         )
-        self.performCheckpoint(identifier, params: params, onPassed: onPassed)
+        self.performCheckpoint(.init(identifier: identifier, params: params), onPassed: onPassed)
+    }
+
+}
+
+@available(iOS 15.0, *)
+extension Purchases {
+
+    @MainActor
+    func startStandardCheckpoints() {
+        guard self.remoteConfigEnabled else { return }
+        self.checkpointsManager.startStandardCheckpoints(
+            loadBackgroundDate: { [weak self] in self?.lastStandardCheckpointBackgroundDate },
+            saveBackgroundDate: { [weak self] in self?.lastStandardCheckpointBackgroundDate = $0 }
+        )
     }
 
 }
@@ -166,20 +240,92 @@ public extension Purchases {
 private extension Purchases {
 
     func performCheckpoint(
-        _ identifier: String,
-        params: CheckpointCallParams,
-        onPassed: @escaping (CheckpointResult) -> Void
+        _ invocation: CheckpointInvocation,
+        onPassed: @escaping @MainActor (CheckpointResult) -> Void
     ) {
-        Task { @MainActor in
-            switch await self.checkpointsManager.checkpointForCallback(
-                identifier: identifier,
-                params: params
-            ) {
+        _ = Task<Void, Never> { @MainActor in
+            defer { invocation.end() }
+
+            switch await self.checkpointsManager.checkpointForCallback(invocation) {
             case let .completed(result): onPassed(result)
             case .suppressed: break
             }
         }
     }
+
+}
+
+@_spi(InviteOnlyCheckpointsApi)
+@available(iOS 15.0, *)
+public extension Purchases {
+
+    /// Observes checkpoint invocations for this instance. The SDK retains the listener until it is removed.
+    @MainActor
+    func addCheckpointListener(_ listener: CheckpointListener) {
+        self.checkpointsManager.addCheckpointListener(listener)
+    }
+
+    /// Stops sending checkpoint events to a registered listener.
+    @MainActor
+    func removeCheckpointListener(_ listener: CheckpointListener) {
+        self.checkpointsManager.removeCheckpointListener(listener)
+    }
+
+    /// Starts a checkpoint with a listener for this invocation.
+    @MainActor
+    func checkpoint(
+        _ identifier: String,
+        customVariables: [String: CustomVariableValue] = [:],
+        presentationMode: FlowPresentationMode = .default,
+        paywallPresenter: PaywallPresentationHandler? = nil,
+        errorPresenter: ErrorPresentationHandler? = nil,
+        listener: CheckpointListener,
+        _ onPassed: @escaping (CheckpointResult) -> Void
+    ) {
+        let params = CheckpointCallParams(
+            customVariables: customVariables,
+            presentationMode: presentationMode,
+            paywallPresenter: paywallPresenter,
+            errorPresenter: errorPresenter,
+            errorDialogFactory: nil,
+            presentationContext: nil
+        )
+        self.performCheckpoint(
+            .init(identifier: identifier, params: params, listener: listener, onEnd: nil),
+            onPassed: onPassed
+        )
+    }
+
+    /// Starts a checkpoint with a listener for this invocation.
+    @MainActor
+    func checkpoint(
+        _ identifier: String,
+        in windowScene: UIWindowScene,
+        customVariables: [String: CustomVariableValue] = [:],
+        presentationMode: FlowPresentationMode = .default,
+        paywallPresenter: PaywallPresentationHandler? = nil,
+        errorPresenter: ErrorPresentationHandler? = nil,
+        listener: CheckpointListener,
+        _ onPassed: @escaping (CheckpointResult) -> Void
+    ) {
+        let params = CheckpointCallParams(
+            customVariables: customVariables,
+            presentationMode: presentationMode,
+            paywallPresenter: paywallPresenter,
+            errorPresenter: errorPresenter,
+            errorDialogFactory: nil,
+            presentationContext: .init(scene: windowScene)
+        )
+        self.performCheckpoint(
+            .init(identifier: identifier, params: params, listener: listener, onEnd: nil),
+            onPassed: onPassed
+        )
+    }
+
+}
+
+@available(iOS 15.0, *)
+private extension Purchases {
 
     @MainActor
     var checkpointsManager: CheckpointsManager {
@@ -191,12 +337,17 @@ private extension Purchases {
     @MainActor
     func createCheckpointsManager() -> CheckpointsManager {
         return CheckpointsManager(
+            appUserIDProvider: { [weak self] in self?.appUserID },
             resolveCheckpoint: { [weak self] identifier, params in
                 guard let self else {
                     throw CancellationError()
                 }
 
-                return try await self.resolveCheckpoint(identifier: identifier, params: params.coreParams)
+                return try await self.resolveCheckpoint(
+                    identifier: identifier,
+                    params: params.coreParams,
+                    traceID: params.traceID
+                )
             },
             customerInfoProvider: { [weak self] in
                 guard let self else { throw CancellationError() }

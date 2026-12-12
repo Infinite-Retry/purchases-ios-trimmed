@@ -105,7 +105,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) { _ in }
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) { _ in }
 
         expect(self.mockHTTPClient.calls).toEventually(haveCount(1))
     }
@@ -125,7 +127,9 @@ class BackendSubscriberAttributesTests: TestCase {
                               postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                               observerMode: false,
                               originalPurchaseCompletedBy: nil,
-                              appUserID: self.appUserID) { _ in
+                              sdkOriginated: false,
+                              appUserID: self.appUserID,
+                              containsAttributionData: false) { _ in
                 completion()
             }
         }
@@ -153,7 +157,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .queue),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) {
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) {
             receivedResult.value = $0
         }
 
@@ -178,7 +184,9 @@ class BackendSubscriberAttributesTests: TestCase {
                      postReceiptSource: .init(isRestore: false, initiationSource: .purchase),
                      observerMode: false,
                      originalPurchaseCompletedBy: .revenueCat,
-                     appUserID: self.appUserID) { _ in }
+                     sdkOriginated: false,
+                     appUserID: self.appUserID,
+                     containsAttributionData: false) { _ in }
 
         expect(self.mockHTTPClient.calls).toEventually(haveCount(1))
     }
@@ -222,7 +230,9 @@ class BackendSubscriberAttributesTests: TestCase {
                 postReceiptSource: .init(isRestore: false, initiationSource: .queue),
                 observerMode: false,
                 originalPurchaseCompletedBy: .revenueCat,
-                appUserID: self.appUserID
+                sdkOriginated: false,
+                appUserID: self.appUserID,
+                containsAttributionData: false
             ) { result in
                 completion(result.value)
             }
@@ -277,7 +287,9 @@ class BackendSubscriberAttributesTests: TestCase {
                 postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                 observerMode: false,
                 originalPurchaseCompletedBy: .revenueCat,
-                appUserID: self.appUserID
+                sdkOriginated: false,
+                appUserID: self.appUserID,
+                containsAttributionData: false
             ) { result in
                 completion(result.error)
             }
@@ -466,7 +478,9 @@ class BackendSubscriberAttributesTests: TestCase {
                              postReceiptSource: .init(isRestore: false, initiationSource: .purchase),
                              observerMode: false,
                              originalPurchaseCompletedBy: nil,
-                             appUserID: self.appUserID) { _ in
+                             sdkOriginated: false,
+                             appUserID: self.appUserID,
+                             containsAttributionData: false) { _ in
                     continuation.resume()
                 }
             }
@@ -531,7 +545,9 @@ class BackendSubscriberAttributesTests: TestCase {
                              postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                              observerMode: false,
                              originalPurchaseCompletedBy: nil,
-                             appUserID: self.appUserID) { _ in
+                             sdkOriginated: false,
+                             appUserID: self.appUserID,
+                             containsAttributionData: false) { _ in
                     continuation.resume()
                 }
             }
@@ -612,7 +628,9 @@ class BackendSubscriberAttributesTests: TestCase {
                                  postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                                  observerMode: false,
                                  originalPurchaseCompletedBy: nil,
-                                 appUserID: self.appUserID) { _ in
+                                 sdkOriginated: false,
+                                 appUserID: self.appUserID,
+                                 containsAttributionData: false) { _ in
                         continuation.resume()
                     }
                 }
@@ -630,7 +648,9 @@ class BackendSubscriberAttributesTests: TestCase {
                                  postReceiptSource: .init(isRestore: false, initiationSource: .restore),
                                  observerMode: false,
                                  originalPurchaseCompletedBy: nil,
-                                 appUserID: self.appUserID) { _ in
+                                 sdkOriginated: false,
+                                 appUserID: self.appUserID,
+                                 containsAttributionData: false) { _ in
                         continuation.resume()
                     }
                 }

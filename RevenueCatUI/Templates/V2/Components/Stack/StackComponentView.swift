@@ -54,19 +54,6 @@ struct StackComponentView: View {
     @Environment(\.paywallStateDefaults)
     private var paywallStateDefaults
 
-    @Environment(\.paywallHeroLayout)
-    private var heroLayout
-
-    @Environment(\.paywallHeroMediaIdentifier)
-    private var heroMediaIdentifier
-
-    private var safeAreaExemptChildIndex: Int? {
-        if let heroLayout = self.heroLayout {
-            return heroLayout.exemptChildIndicesByStack[ObjectIdentifier(self.viewModel)]
-        }
-        return self.viewModel.firstChildLeadsToHero(self.heroMediaIdentifier) ? 0 : nil
-    }
-
     @Environment(\.paywallRootStackIsZLayer)
     private var paywallRootStackIsZLayer
 
@@ -83,6 +70,8 @@ struct StackComponentView: View {
 
     private let viewModel: StackComponentViewModel
     private let isScrollableByDefault: Bool
+    private let isStickyFooter: Bool
+    private let isSplitFooter: Bool
     private let onDismiss: () -> Void
     /// Used when this stack needs more padding than defined in the component, e.g. to avoid being drawn in the safe
     /// area when displayed as a sticky footer.
@@ -94,13 +83,17 @@ struct StackComponentView: View {
     init(
         viewModel: StackComponentViewModel,
         isScrollableByDefault: Bool = false,
+        isStickyFooter: Bool = false,
+        isSplitFooter: Bool = false,
         onDismiss: @escaping () -> Void,
         additionalPadding: EdgeInsets? = nil,
         showActivityIndicatorOverContent: Bool = false,
         isHeaderContainer: Bool = false
     ) {
         self.viewModel = viewModel
-        self.isScrollableByDefault = isScrollableByDefault
+        self.isScrollableByDefault = isScrollableByDefault || isSplitFooter
+        self.isStickyFooter = isStickyFooter || isSplitFooter
+        self.isSplitFooter = isSplitFooter
         self.onDismiss = onDismiss
         self.additionalPadding = additionalPadding ?? EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
         self.showActivityIndicatorOverContent = showActivityIndicatorOverContent
@@ -155,6 +148,7 @@ struct StackComponentView: View {
             stateValues: self.paywallStateValues,
             stateDefaults: self.paywallStateDefaults,
             windowSize: self.paywallWindowSize,
+            isSplitFooter: self.isSplitFooter,
             colorScheme: colorScheme
         ) { style in
             if style.visible {
@@ -190,55 +184,16 @@ struct StackComponentView: View {
     }
 
     // swiftlint:disable:next function_body_length
-    private func make(style: StackComponentStyle) -> AnyView {
+    private func make(style: StackComponentStyle) -> some View {
         let layoutSize: PaywallComponent.Size = self.suppressNativeHeaderLayout
             ? .init(width: .fixed(0), height: .fit(nil)) : style.size
-        // Hide the recursive layout's concrete type from callers before Swift substitutes opaque types.
-        // An opaque return type can still crash Release compilation even when the caller wraps it in AnyView.
-        return AnyView(AnyView(Group {
-            switch style.dimension {
-            case .vertical(let horizontalAlignment, let distribution):
-                VerticalStack(
-                    style: style,
-                    horizontalAlignment: horizontalAlignment,
-                    distribution: distribution,
-                    viewModels: self.viewModel.viewModels,
-                    onDismiss: self.onDismiss
-                )
-                // This alignment positions the inner VStack horizontally and vertically
-                .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
-                .size(layoutSize,
-                      horizontalAlignment: horizontalAlignment.frameAlignment,
-                      verticalAlignment: distribution.verticalFrameAlignment)
-            case .horizontal(let verticalAlignment, let distribution):
-                HorizontalStack(
-                    style: style,
-                    verticalAlignment: verticalAlignment,
-                    distribution: distribution,
-                    viewModels: self.viewModel.viewModels,
-                    onDismiss: self.onDismiss
-                )
-                // This alignment positions the inner VStack horizontally and vertically
-                .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
-                .size(layoutSize,
-                      horizontalAlignment: distribution.horizontalFrameAlignment,
-                      verticalAlignment: verticalAlignment.frameAlignment)
-            case .zlayer(let alignment):
-                // This alignment defines the position of inner components relative to each other
-                ZStack(alignment: alignment.stackAlignment) {
-                    ComponentsView(
-                        componentViewModels: self.viewModel.viewModels,
-                        onDismiss: self.onDismiss,
-                        safeAreaExemptChildIndex: self.safeAreaExemptChildIndex
-                    )
-                }
-                // These alignments define the position of inner components inside the ZStack
-                .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
-                .size(layoutSize,
-                      horizontalAlignment: alignment.stackAlignment,
-                      verticalAlignment: alignment.stackAlignment)
-            }
-        })
+        return StackComponentLayout(
+            viewModel: self.viewModel,
+            style: style,
+            layoutSize: layoutSize,
+            suppressNativeHeaderLayout: self.suppressNativeHeaderLayout,
+            onDismiss: self.onDismiss
+        )
         .environment(
             \.nativePaywallHiddenLayoutButtons, self.hiddenLayoutButtons.intersection(self.layoutButtonIdentifiers)
         )
@@ -255,6 +210,7 @@ struct StackComponentView: View {
         .scrollableIfEnabled(
             style.dimension,
             size: layoutSize,
+            axis: style.scrollAxis,
             enabled: style.scrollable ?? self.isScrollableByDefault,
             zLayerShouldScroll: PaywallZLayerScrollPolicy.shouldApplyScroll(
                 stackScrollPreference: style.scrollable,
@@ -262,12 +218,12 @@ struct StackComponentView: View {
                 ancestorScrollsVertically: self.paywallAncestorScrollsVertically
             )
         )
-        .shape(border: nil,
-               shape: style.shape,
-               background: style.backgroundStyle,
-               uiConfigProvider: self.viewModel.uiConfigProvider)
-        .apply(badge: style.badge, border: style.border, shadow: style.shadow, shape: style.shape,
-               onDismiss: self.onDismiss)
+        .modifier(StackDecorationModifier(
+            style: style,
+            uiConfigProvider: self.viewModel.uiConfigProvider,
+            isStickyFooter: self.isStickyFooter,
+            onDismiss: self.onDismiss
+        ))
         .padding(self.suppressNativeHeaderLayout ? EdgeInsets() : style.margin)
         .environment(\.nativePaywallLayoutButtons, self.layoutButtonIdentifiers)
         .background {
@@ -287,7 +243,6 @@ struct StackComponentView: View {
             content.hasVisibleContent = content.hasVisibleContent || style.badge != nil
                 || (!self.isHeaderContainer && hasDecoration)
         }
-        )
     }
 
 }
@@ -335,52 +290,83 @@ private extension Axis {
 }
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+private struct StackDecorationModifier: ViewModifier {
+
+    let style: StackComponentStyle
+    let uiConfigProvider: UIConfigProvider
+    let isStickyFooter: Bool
+    let onDismiss: () -> Void
+
+    func body(content: Content) -> some View {
+        if self.isStickyFooter {
+            content.applyStickyFooterDecoration(
+                style: self.style,
+                uiConfigProvider: self.uiConfigProvider,
+                onDismiss: self.onDismiss
+            )
+        } else {
+            content.shape(border: nil,
+                          shape: self.style.shape,
+                          background: self.style.backgroundStyle,
+                          uiConfigProvider: self.uiConfigProvider)
+                .apply(badge: self.style.badge,
+                       border: self.style.border,
+                       shadow: self.style.shadow,
+                       shape: self.style.shape,
+                       onDismiss: self.onDismiss)
+        }
+    }
+
+}
+
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 fileprivate extension View {
 
     @ViewBuilder
     func scrollableIfEnabled(
         _ dimension: PaywallComponent.Dimension,
         size: PaywallComponent.Size,
+        axis: Axis?,
         enabled: Bool,
         zLayerShouldScroll: Bool
     ) -> some View {
         switch dimension {
         case .horizontal(let verticalAlignment, let distribution):
-            if enabled {
+            if enabled, let axis {
                 self.scrollableIfNecessaryWhenAvailable(
-                    .horizontal,
-                    size: size.width,
+                    axis,
+                    size: axis == .vertical ? size.height : size.width,
                     alignment: Alignment(
                         horizontal: distribution.horizontalFrameAlignment.horizontal,
                         vertical: verticalAlignment.frameAlignment.vertical
                     )
                 )
-                .preservingFixedSize(along: .horizontal, size: size)
+                .preservingFixedSize(along: axis, size: size)
             } else {
                 self
             }
         case .vertical(let horizontalAlignment, let distribution):
-            if enabled {
+            if enabled, let axis {
                 self.scrollableIfNecessaryWhenAvailable(
-                    .vertical,
-                    size: size.height,
+                    axis,
+                    size: axis == .horizontal ? size.width : size.height,
                     alignment: Alignment(
                         horizontal: horizontalAlignment.frameAlignment.horizontal,
                         vertical: distribution.verticalFrameAlignment.vertical
                     )
                 )
-                .preservingFixedSize(along: .vertical, size: size)
+                .preservingFixedSize(along: axis, size: size)
             } else {
                 self
             }
         case .zlayer(let alignment):
-            if zLayerShouldScroll {
+            if zLayerShouldScroll, let axis {
                 self.scrollableIfNecessaryWhenAvailable(
-                    .vertical,
+                    axis,
                     size: .fill,
                     alignment: alignment.stackAlignment
                 )
-                .preservingFixedSize(along: .vertical, size: size)
+                .preservingFixedSize(along: axis, size: size)
             } else {
                 self
             }
@@ -401,7 +387,108 @@ fileprivate extension View {
         }
     }
 
-    // Helper to compute the order or application of border, shadow and badge.
+    @ViewBuilder
+    func applyStickyFooterDecoration(
+        style: StackComponentStyle,
+        uiConfigProvider: UIConfigProvider,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        let background = style.backgroundStyle
+        let badge = style.badge
+        let border = style.border
+        let shadow = style.shadow
+        let shape = style.shape
+        let clipInset = border?.width ?? 0
+        let outerBadge = Self.shouldApplyStickyFooterBadgeOutsideDecoration(badge)
+        let usesShapeBasedShadow = Self.usesShapeBasedShadow
+
+        // Apply the content clip before `.background` so only the background's clipShape expands into safe areas.
+        let decorated = self
+            .applyStickyFooterContentClip(
+                badge: outerBadge ? nil : badge,
+                clipInset: clipInset,
+                shape: shape,
+                uiConfigProvider: uiConfigProvider,
+                onDismiss: onDismiss
+            )
+            .background {
+                if background != nil || (usesShapeBasedShadow && shadow != nil) {
+                    Color.clear
+                        .shape(
+                            border: nil,
+                            shape: shape,
+                            background: background,
+                            clipInset: clipInset,
+                            uiConfigProvider: uiConfigProvider
+                        )
+                        .applyIf(usesShapeBasedShadow) { view in
+                            view.shadow(shadow: shadow, shape: shape?.toInsettableShape())
+                        }
+                        .ignoresSafeArea()
+                }
+            }
+            .overlay {
+                if let border {
+                    Color.clear
+                        .shape(
+                            border: border,
+                            shape: shape,
+                            background: nil,
+                            uiConfigProvider: uiConfigProvider
+                        )
+                        .allowsHitTesting(false)
+                        .ignoresSafeArea()
+                }
+            }
+            .applyIf(!usesShapeBasedShadow) { view in
+                // macOS 12–13 fall back to alpha-based `.shadow()`, which requires the rendered footer content.
+                view.shadow(shadow: shadow, shape: shape?.toInsettableShape())
+            }
+
+        if outerBadge {
+            decorated.stackBadge(badge, onDismiss: onDismiss)
+        } else {
+            decorated
+        }
+    }
+
+    private static var usesShapeBasedShadow: Bool {
+        if #available(macOS 14.0, *) {
+            return true
+        } else {
+            return false
+        }
+    }
+
+    private static func shouldApplyStickyFooterBadgeOutsideDecoration(_ badge: BadgeModifier.BadgeInfo?) -> Bool {
+        switch badge?.style {
+        case .overlaid:
+            return true
+        case .edgeToEdge:
+            return badge?.alignment == .top || badge?.alignment == .bottom
+        default:
+            return false
+        }
+    }
+
+    @ViewBuilder
+    private func applyStickyFooterContentClip(
+        badge: BadgeModifier.BadgeInfo?,
+        clipInset: CGFloat,
+        shape: ShapeModifier.Shape?,
+        uiConfigProvider: UIConfigProvider,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        switch badge?.style {
+        case .nested:
+            self.shape(border: nil, shape: shape, uiConfigProvider: uiConfigProvider)
+                .stackBadge(badge, onDismiss: onDismiss)
+        default:
+            self.shape(border: nil, shape: shape, clipInset: clipInset, uiConfigProvider: uiConfigProvider)
+                .stackBadge(badge, onDismiss: onDismiss)
+        }
+    }
+
     @ViewBuilder
     func apply(badge: BadgeModifier.BadgeInfo?,
                border: ShapeModifier.BorderInfo?,
@@ -433,6 +520,71 @@ fileprivate extension View {
             self.shape(border: border, shape: shape)
                 .stackBadge(badge, onDismiss: onDismiss)
                 .shadow(shadow: shadow, shape: shape?.toInsettableShape())
+        }
+    }
+
+}
+
+@available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
+private struct StackComponentLayout: View {
+
+    @Environment(\.paywallHeroLayout)
+    private var heroLayout
+
+    @Environment(\.paywallHeroMediaIdentifier)
+    private var heroMediaIdentifier
+
+    let viewModel: StackComponentViewModel
+    let style: StackComponentStyle
+    let layoutSize: PaywallComponent.Size
+    let suppressNativeHeaderLayout: Bool
+    let onDismiss: () -> Void
+
+    private var safeAreaExemptChildIndex: Int? {
+        if let heroLayout = self.heroLayout {
+            return heroLayout.exemptChildIndicesByStack[ObjectIdentifier(self.viewModel)]
+        }
+        return self.viewModel.firstChildLeadsToHero(self.heroMediaIdentifier) ? 0 : nil
+    }
+
+    var body: some View {
+        switch self.style.dimension {
+        case .vertical(let horizontalAlignment, let distribution):
+            VerticalStack(
+                style: self.style,
+                horizontalAlignment: horizontalAlignment,
+                distribution: distribution,
+                viewModels: self.viewModel.viewModels,
+                onDismiss: self.onDismiss
+            )
+            .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
+            .size(self.layoutSize,
+                  horizontalAlignment: horizontalAlignment.frameAlignment,
+                  verticalAlignment: distribution.verticalFrameAlignment)
+        case .horizontal(let verticalAlignment, let distribution):
+            HorizontalStack(
+                style: self.style,
+                verticalAlignment: verticalAlignment,
+                distribution: distribution,
+                viewModels: self.viewModel.viewModels,
+                onDismiss: self.onDismiss
+            )
+            .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
+            .size(self.layoutSize,
+                  horizontalAlignment: distribution.horizontalFrameAlignment,
+                  verticalAlignment: verticalAlignment.frameAlignment)
+        case .zlayer(let alignment):
+            ZStack(alignment: alignment.stackAlignment) {
+                ComponentsView(
+                    componentViewModels: self.viewModel.viewModels,
+                    onDismiss: self.onDismiss,
+                    safeAreaExemptChildIndex: self.safeAreaExemptChildIndex
+                )
+            }
+            .fixedSize(horizontal: self.suppressNativeHeaderLayout, vertical: self.suppressNativeHeaderLayout)
+            .size(self.layoutSize,
+                  horizontalAlignment: alignment.stackAlignment,
+                  verticalAlignment: alignment.stackAlignment)
         }
     }
 

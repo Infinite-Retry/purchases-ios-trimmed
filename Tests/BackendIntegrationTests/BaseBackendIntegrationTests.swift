@@ -53,7 +53,13 @@ class BaseBackendIntegrationTests: TestCase {
     private let eligibilityWarmups = EligibilityWarmupTracker()
     private var purchasesInstances: [WeakBox<Purchases>] = []
 
-    var forceServerErrorStrategy: ForceServerErrorStrategy?
+    private nonisolated let _enableReceiptFetchRetry: Atomic<Bool> = true
+    private nonisolated let _forceServerErrorStrategy: Atomic<ForceServerErrorStrategy?> = nil
+
+    nonisolated var forceServerErrorStrategy: ForceServerErrorStrategy? {
+        get { self._forceServerErrorStrategy.value }
+        set { self._forceServerErrorStrategy.value = newValue }
+    }
 
     static var isSandbox: Bool = true {
         didSet {
@@ -68,9 +74,14 @@ class BaseBackendIntegrationTests: TestCase {
     class var responseVerificationMode: Signing.ResponseVerificationMode {
         return .enforced(Signing.loadPublicKey())
     }
-    var enableReceiptFetchRetry: Bool = true
+    nonisolated var enableReceiptFetchRetry: Bool {
+        get { self._enableReceiptFetchRetry.value }
+        set { self._enableReceiptFetchRetry.value = newValue }
+    }
 
     var apiKey: String { return Constants.apiKey }
+    var configuredAppUserID: String? { return nil }
+    var customEntitlementComputation: Bool { return false }
     var proxyURL: String? { return Constants.proxyURL }
 
     func configurePurchases() {
@@ -78,7 +89,7 @@ class BaseBackendIntegrationTests: TestCase {
         Purchases.logLevel = .verbose
 
         Purchases.configure(withAPIKey: self.apiKey,
-                            appUserID: nil,
+                            appUserID: self.configuredAppUserID,
                             observerMode: Self.observerMode,
                             userDefaults: self.userDefaults,
                             applicationSupportDirectory: self.applicationSupportDirectory,
@@ -147,6 +158,15 @@ class BaseBackendIntegrationTests: TestCase {
         Logger.warn(TestMessage.resetting_purchases_singleton)
 
         Purchases.clearSingleton()
+        await self.createPurchases()
+    }
+
+    /// Same as `resetSingleton`, but with empty `UserDefaults`, so the SDK starts with a new anonymous user.
+    final func resetSingletonWithNewUser() async {
+        Logger.warn(TestMessage.resetting_purchases_singleton)
+
+        Purchases.clearSingleton()
+        self.createUserDefaults()
         await self.createPurchases()
     }
 
@@ -285,6 +305,7 @@ private extension BaseBackendIntegrationTests {
 
     private var dangerousSettings: DangerousSettings {
         return .init(autoSyncPurchases: true,
+                     customEntitlementComputation: self.customEntitlementComputation,
                      internalSettings: self)
     }
 

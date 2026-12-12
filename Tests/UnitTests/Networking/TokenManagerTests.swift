@@ -182,6 +182,24 @@ class TokenManagerTests: TestCase {
         expect(manager.idToken(for: "unknown-user")).to(beNil())
     }
 
+    func testIDTokenForUserSkipsAnIDTokenBoundToAnotherKey() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.saveTokens(refreshToken: nil,
+                           accessToken: "access",
+                           idToken: try Self.makeBoundAccessToken(),
+                           for: "explicit-user")
+
+        expect(manager.idToken(for: "explicit-user")).to(beNil())
+    }
+
+    func testIDTokenForUserReturnsAnIDTokenBoundToThisDevicesKey() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        let idToken = try Self.makeAccessToken(boundTo: manager)
+        manager.saveTokens(refreshToken: nil, accessToken: "access", idToken: idToken, for: "explicit-user")
+
+        expect(manager.idToken(for: "explicit-user")) == idToken
+    }
+
     // MARK: - saveTokens(refreshToken:accessToken:idToken:for:)
 
     func testSaveTokensSavesAllThreeTokensForTheGivenUser() {
@@ -406,39 +424,118 @@ class TokenManagerTests: TestCase {
         expect(manager.currentIdentitySource) == .oidc
     }
 
-    // MARK: - authorizationHeaders(for:)
+    // MARK: - authorizationHeaders(for:url:)
 
-    func testAuthorizationHeadersIsEmptyWhenDisabled() {
+    func testAuthorizationHeadersIsEmptyWhenDisabled() throws {
         let manager = TokenManager(enabled: false, storage: self.storage)
         manager.currentUserProvider = self.userProvider
         manager.currentAccessToken = "access-token"
 
-        expect(manager.authorizationHeaders(for: Self.makeRequest())).to(beEmpty())
+        expect(try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL)).to(beEmpty())
     }
 
-    func testAuthorizationHeadersIsEmptyWhenThereIsNoAccessToken() {
+    func testAuthorizationHeadersIsEmptyWhenThereIsNoAccessToken() throws {
         let manager = TokenManager(enabled: true, storage: self.storage)
         manager.currentUserProvider = self.userProvider
 
-        expect(manager.authorizationHeaders(for: Self.makeRequest())).to(beEmpty())
+        expect(try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL)).to(beEmpty())
     }
 
-    func testAuthorizationHeadersIsEmptyForIAMPathsEvenWithAnAccessToken() {
-        let manager = TokenManager(enabled: true, storage: self.storage)
-        manager.currentUserProvider = self.userProvider
-        manager.currentAccessToken = "access-token"
-
-        expect(manager.authorizationHeaders(for: Self.makeRequest(path: .tokenRefresh))).to(beEmpty())
-    }
-
-    func testAuthorizationHeadersReturnsBearerTokenForNonIAMPathsWithAnAccessToken() {
+    func testAuthorizationHeadersReturnsBearerTokenForNonIAMPathsWithAnAccessToken() throws {
         let manager = TokenManager(enabled: true, storage: self.storage)
         manager.currentUserProvider = self.userProvider
         manager.currentAccessToken = "access-token"
 
-        expect(manager.authorizationHeaders(for: Self.makeRequest())) == [
+        expect(try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL)) == [
             HTTPClient.RequestHeader.authorization.rawValue: "Bearer access-token"
         ]
+    }
+
+    func testAuthorizationHeadersForIAMPathsContainOnlyADPoPProofWithoutAnAccessTokenHash() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.currentAccessToken = try Self.makeBoundAccessToken()
+
+        let headers = try manager.authorizationHeaders(for: Self.makeRequest(path: .tokenLogin), url: Self.mockURL)
+
+        expect(Array(headers.keys)) == [HTTPClient.RequestHeader.dpop.rawValue]
+        let proof = try JWT(from: try XCTUnwrap(headers[HTTPClient.RequestHeader.dpop.rawValue]))
+        expect(proof.payload["htu"] as? String) == Self.mockURL.absoluteString
+        expect(proof.payload.keys).toNot(contain("ath"))
+    }
+
+    func testAuthorizationHeadersUseBearerWithoutAProofForAnUnboundAccessToken() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        let accessToken = try Self.makeToken(header: ["alg": "none"], payload: [:])
+        manager.currentAccessToken = accessToken
+
+        expect(try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL)) == [
+            HTTPClient.RequestHeader.authorization.rawValue: "Bearer \(accessToken)"
+        ]
+    }
+
+    func testAuthorizationHeadersUseTheDPoPSchemeAndAProofForABoundAccessToken() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        let accessToken = try Self.makeAccessToken(boundTo: manager)
+        manager.currentAccessToken = accessToken
+
+        let headers = try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL)
+
+        expect(headers[HTTPClient.RequestHeader.authorization.rawValue]) == "DPoP \(accessToken)"
+        let proof = try JWT(from: try XCTUnwrap(headers[HTTPClient.RequestHeader.dpop.rawValue]))
+        expect(proof.payload["htm"] as? String) == "GET"
+        expect(proof.payload["htu"] as? String) == Self.mockURL.absoluteString
+        expect(proof.payload["ath"] as? String) == Data(accessToken.utf8).sha256.base64URLEncodedString
+    }
+
+    func testAuthorizationHeadersForIAMPathsThrowWhenTheProofCannotBeCreated() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.storage.identifiersFailingToSave = Self.dpopKeyIdentifiers
+
+        expect {
+            try manager.authorizationHeaders(for: Self.makeRequest(path: .tokenLogin), url: Self.mockURL)
+        }.to(throwError())
+    }
+
+    func testAuthorizationHeadersThrowForABoundAccessTokenWhenTheProofCannotBeCreated() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.currentAccessToken = try Self.makeBoundAccessToken()
+        self.storage.identifiersFailingToSave = Self.dpopKeyIdentifiers
+
+        expect { try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL) }.to(throwError())
+    }
+
+    func testAuthorizationHeadersDiscardTokensBoundToAnotherKey() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.saveTokens(refreshToken: "refresh",
+                           accessToken: try Self.makeBoundAccessToken(),
+                           idToken: "id",
+                           for: "test-user")
+        var reportedResult: Result<String?, PublicError>?
+        manager.reportTokenUpdate = { reportedResult = $0 }
+
+        expect { try manager.authorizationHeaders(for: Self.makeRequest(), url: Self.mockURL) }.to(throwError())
+
+        expect(manager.currentAccessToken).to(beNil())
+        expect(manager.currentRefreshToken).to(beNil())
+        expect(manager.currentIDToken).to(beNil())
+        expect(reportedResult?.error).toNot(beNil())
+    }
+
+    // MARK: - Token storage attributes
+
+    func testTokensAreStoredExcludedFromBackups() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+
+        manager.saveTokens(refreshToken: "refresh", accessToken: "access", idToken: "id", for: "test-user")
+
+        expect(self.storage.saveCallCount) == 3
+        expect(self.storage.lastSaveAttributes?.includedInBackup) == false
     }
 
     // MARK: - tokenRefreshRequest(for:response:duplicateRequestHandler:)
@@ -570,6 +667,135 @@ class TokenManagerTests: TestCase {
         expect(Self.isRefresh(secondAction)) == true
     }
 
+    // MARK: - isIDTokenExpiredOrExpiring(_:)
+
+    func testIDTokenIsNotExpiringWhenItsExpirationIsBeyondTheLeeway() throws {
+        let manager = self.makeManager(now: Self.now)
+        let idToken = try Self.makeIDToken(expiringIn: TokenManager.idTokenExpirationLeeway + 1)
+
+        expect(manager.isIDTokenExpiredOrExpiring(idToken)) == false
+    }
+
+    func testIDTokenIsExpiringWhenItsExpirationIsWithinTheLeeway() throws {
+        let manager = self.makeManager(now: Self.now)
+        let idToken = try Self.makeIDToken(expiringIn: TokenManager.idTokenExpirationLeeway - 1)
+
+        expect(manager.isIDTokenExpiredOrExpiring(idToken)) == true
+    }
+
+    func testIDTokenIsExpiringWhenItAlreadyExpired() throws {
+        let manager = self.makeManager(now: Self.now)
+        let idToken = try Self.makeIDToken(expiringIn: -3600)
+
+        expect(manager.isIDTokenExpiredOrExpiring(idToken)) == true
+    }
+
+    func testIDTokenIsNotExpiringWhenItHasNoReadableExpiration() throws {
+        let manager = self.makeManager(now: Self.now)
+
+        expect(manager.isIDTokenExpiredOrExpiring("not-a-jwt")) == false
+        expect(manager.isIDTokenExpiredOrExpiring(try Self.makeIDToken())) == false
+    }
+
+    // MARK: - tokenRefreshRequest(forUser:completion:)
+
+    func testTokenRefreshRequestForUserReturnsNoActionWhenDisabled() {
+        let manager = TokenManager(enabled: false, storage: self.storage)
+
+        let action = manager.tokenRefreshRequest(forUser: "other-user") { fail("Unexpected completion") }
+
+        expect(Self.isNoAction(action)) == true
+    }
+
+    func testTokenRefreshRequestForUserReturnsNoActionWithoutARefreshToken() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+
+        let action = manager.tokenRefreshRequest(forUser: "other-user") { fail("Unexpected completion") }
+
+        expect(Self.isNoAction(action)) == true
+    }
+
+    func testTokenRefreshRequestForUserRefreshesThatUsersTokens() throws {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.saveTokens(refreshToken: "other-refresh", accessToken: "other-access", idToken: "other-id",
+                           for: "other-user")
+
+        var completed = false
+        let action = manager.tokenRefreshRequest(forUser: "other-user") { completed = true }
+
+        guard case .refresh(let request) = action else {
+            fail("Expected a refresh, got \(action)")
+            return
+        }
+        expect((request.requestBody as? TokenRefreshOperation.Body)?.refreshToken) == "other-refresh"
+        expect(completed) == false
+
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse(idToken: "new-id")))
+
+        expect(completed) == true
+        expect(manager.idToken(for: "other-user")) == "new-id"
+    }
+
+    func testTokenRefreshRequestForUserInvokesItsCompletionWhenTheRefreshFails() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.currentRefreshToken = "current-refresh-token"
+
+        var completed = false
+        _ = manager.tokenRefreshRequest(forUser: "test-user") { completed = true }
+        _ = manager.handleTokenRefreshResponse(.failure(Self.makeNetworkError()))
+
+        expect(completed) == true
+    }
+
+    func testTokenRefreshRequestForUserJoinsARefreshThatIsInFlight() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.currentRefreshToken = "current-refresh-token"
+
+        let firstAction = manager.tokenRefreshRequest(for: Self.makeRequest(),
+                                                      response: Self.unauthorizedResponse) { _ in }
+        expect(Self.isRefresh(firstAction)) == true
+
+        var completed = false
+        let secondAction = manager.tokenRefreshRequest(forUser: "test-user") { completed = true }
+
+        guard case .waitingForOtherRequest = secondAction else {
+            fail("Expected the second call to wait for the first, got \(secondAction)")
+            return
+        }
+        expect(completed) == false
+
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse()))
+
+        expect(completed) == true
+    }
+
+    func testUnauthorizedRequestJoinsARefreshStartedForAUser() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        manager.currentRefreshToken = "current-refresh-token"
+
+        let firstAction = manager.tokenRefreshRequest(forUser: "test-user") { }
+        expect(Self.isRefresh(firstAction)) == true
+
+        var duplicateHandlerResult: Bool?
+        let secondAction = manager.tokenRefreshRequest(for: Self.makeRequest(),
+                                                       response: Self.unauthorizedResponse) {
+            duplicateHandlerResult = $0
+        }
+
+        guard case .waitingForOtherRequest = secondAction else {
+            fail("Expected the second call to wait for the first, got \(secondAction)")
+            return
+        }
+
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse()))
+
+        expect(duplicateHandlerResult) == true
+    }
+
     // MARK: - handleTokenRefreshResponse(_:)
 
     func testHandleTokenRefreshResponseReturnsFalseAndDoesNothingWhenDisabled() {
@@ -674,9 +900,120 @@ class TokenManagerTests: TestCase {
         expect(duplicateResult) == false
     }
 
+    // MARK: - User changes during a token refresh
+
+    func testRefreshThatFinishesAfterAUserChangeDoesNotOverwriteTheNewUsersTokens() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.userProvider.mockAppUserID = "user-a"
+        manager.saveTokens(refreshToken: "a-refresh", accessToken: "a-access", idToken: "a-id", for: "user-a")
+
+        let action = manager.tokenRefreshRequest(for: Self.makeRequest(),
+                                                 response: Self.unauthorizedResponse) { _ in }
+        expect(Self.isRefresh(action)) == true
+
+        // logIn finishes on another lane before the refresh response arrives
+        manager.saveTokens(refreshToken: "b-refresh", accessToken: "b-access", idToken: "b-id", for: "user-b")
+        self.userProvider.mockAppUserID = "user-b"
+
+        let didHandle = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse(
+            accessToken: "a-access-new",
+            idToken: "a-id-new",
+            refreshToken: "a-refresh-new"
+        )))
+
+        expect(didHandle) == false
+        expect(manager.currentAccessToken) == "b-access"
+        expect(manager.currentIDToken) == "b-id"
+        expect(manager.currentRefreshToken) == "b-refresh"
+    }
+
+    func testRefreshThatFinishesAfterAUserChangeSavesTheTokensForTheUserItStartedFor() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.userProvider.mockAppUserID = "user-a"
+        manager.currentRefreshToken = "a-refresh"
+
+        _ = manager.tokenRefreshRequest(for: Self.makeRequest(), response: Self.unauthorizedResponse) { _ in }
+        self.userProvider.mockAppUserID = "user-b"
+
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse(
+            accessToken: "a-access-new",
+            idToken: "a-id-new",
+            refreshToken: "a-refresh-new"
+        )))
+
+        // the refresh rotated A's refresh token, so A must keep the new one
+        self.userProvider.mockAppUserID = "user-a"
+        expect(manager.currentAccessToken) == "a-access-new"
+        expect(manager.currentIDToken) == "a-id-new"
+        expect(manager.currentRefreshToken) == "a-refresh-new"
+    }
+
+    func testRefreshThatFinishesAfterAUserChangeFailsTheWaitingRequestsAndReportsNothing() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.userProvider.mockAppUserID = "user-a"
+        manager.currentRefreshToken = "a-refresh"
+        var reportedResult: Result<String?, PublicError>?
+        manager.reportTokenUpdate = { reportedResult = $0 }
+
+        _ = manager.tokenRefreshRequest(for: Self.makeRequest(), response: Self.unauthorizedResponse) { _ in }
+        var duplicateResult: Bool?
+        _ = manager.tokenRefreshRequest(for: Self.makeRequest(path: .getOfferings(appUserID: "user-a")),
+                                        response: Self.unauthorizedResponse) { wasSuccessful in
+            duplicateResult = wasSuccessful
+        }
+        self.userProvider.mockAppUserID = "user-b"
+
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse()))
+
+        expect(duplicateResult) == false
+        expect(reportedResult).to(beNil())
+    }
+
+    func testFailedRefreshThatFinishesAfterAUserChangeReportsNothing() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.userProvider.mockAppUserID = "user-a"
+        manager.currentRefreshToken = "a-refresh"
+        var reportedResult: Result<String?, PublicError>?
+        manager.reportTokenUpdate = { reportedResult = $0 }
+
+        _ = manager.tokenRefreshRequest(for: Self.makeRequest(), response: Self.unauthorizedResponse) { _ in }
+        self.userProvider.mockAppUserID = "user-b"
+
+        let didHandle = manager.handleTokenRefreshResponse(.failure(Self.makeNetworkError()))
+
+        expect(didHandle) == false
+        expect(reportedResult).to(beNil())
+    }
+
+    func testRefreshCanStartAgainAfterAResponseIsDroppedForAUserChange() {
+        let manager = TokenManager(enabled: true, storage: self.storage)
+        manager.currentUserProvider = self.userProvider
+        self.userProvider.mockAppUserID = "user-a"
+        manager.currentRefreshToken = "a-refresh"
+
+        _ = manager.tokenRefreshRequest(for: Self.makeRequest(), response: Self.unauthorizedResponse) { _ in }
+        self.userProvider.mockAppUserID = "user-b"
+        manager.currentRefreshToken = "b-refresh"
+        _ = manager.handleTokenRefreshResponse(.success(Self.makeTokenResponse()))
+
+        let action = manager.tokenRefreshRequest(for: Self.makeRequest(),
+                                                 response: Self.unauthorizedResponse) { _ in }
+
+        guard case let .refresh(refreshRequest) = action else {
+            fail("Expected .refresh, got \(action)")
+            return
+        }
+        let body = refreshRequest.requestBody as? TokenRefreshOperation.Body
+        expect(body?.refreshToken) == "b-refresh"
+    }
+
 }
 
-private extension TokenManagerTests {
+extension TokenManagerTests {
 
     /// Builds an unsigned (`alg: "none"`) JWT string with the given payload, suitable for exercising
     /// `TokenManager`'s ID-token-derived properties, which don't validate the JWT's signature.
@@ -686,6 +1023,17 @@ private extension TokenManagerTests {
             payload["amr"] = amr
         }
         return try Self.makeToken(header: ["alg": "none", "typ": "JWT"], payload: payload)
+    }
+
+    static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// An ID token whose expiration is `interval` away from ``now``.
+    static func makeIDToken(expiringIn interval: TimeInterval) throws -> String {
+        return try Self.makeIDToken(payload: ["exp": Self.now.addingTimeInterval(interval).timeIntervalSince1970])
+    }
+
+    func makeManager(now: Date) -> TokenManager {
+        return TokenManager(enabled: true, storage: self.storage, dateProvider: MockDateProvider(stubbedNow: now))
     }
 
     static func makeToken(header: [String: Any], payload: [String: Any]) throws -> String {
@@ -750,6 +1098,31 @@ private extension TokenManagerTests {
             isLoadShedderResponse: false,
             isFallbackUrlResponse: false
         )
+    }
+
+    static let dpopKeyIdentifiers: Set<String> = [
+        KeychainDPoPStrategy.storageIdentifier,
+        SecureEnclaveDPoPStrategy.storageIdentifier
+    ]
+
+    /// An access token bound to `manager`'s DPoP key, using a thumbprint computed independently of the SDK.
+    static func makeAccessToken(boundTo manager: TokenManager) throws -> String {
+        let headers = try manager.authorizationHeaders(for: Self.makeRequest(path: .tokenLogin), url: Self.mockURL)
+        let proof = try JWT(from: try XCTUnwrap(headers[HTTPClient.RequestHeader.dpop.rawValue]))
+        let jwk = try XCTUnwrap(proof.header["jwk"] as? [String: String])
+        let xCoordinate = try XCTUnwrap(jwk["x"])
+        let yCoordinate = try XCTUnwrap(jwk["y"])
+
+        // RFC 7638: the required members in lexicographic order, with no whitespace
+        let canonicalJWK = #"{"crv":"P-256","kty":"EC","x":"\#(xCoordinate)","y":"\#(yCoordinate)"}"#
+        let thumbprint = Data(canonicalJWK.utf8).sha256.base64URLEncodedString
+
+        return try Self.makeToken(header: ["alg": "none"], payload: ["cnf": ["jkt": thumbprint]])
+    }
+
+    /// An access token bound to a key no `TokenManager` has.
+    static func makeBoundAccessToken() throws -> String {
+        return try Self.makeToken(header: ["alg": "none"], payload: ["cnf": ["jkt": "key-thumbprint"]])
     }
 
     static func makeNetworkError() -> NetworkError {

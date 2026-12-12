@@ -15,6 +15,12 @@ import Foundation
 @_spi(Internal) @_spi(Experimental) import RevenueCat
 import StoreKit
 
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
 func checkPurchasesAPI() {
     let purch = checkConfigure()!
 
@@ -210,6 +216,17 @@ private func checkPurchasesPurchasingAPI(purchases: Purchases) {
     }
     let productParams = productParamsBuilder.build()
 
+    if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *) {
+        let _: PurchaseParams = PurchaseParams.Builder(package: pack).with(seats: 3).build()
+        let _: PurchaseParams = PurchaseParams.Builder(product: storeProduct).with(seats: 3).build()
+        let _: PurchaseParams = PurchaseParams.Builder(package: pack)
+            .with(suppressStoreMultiSeatInvitationSheet: true)
+            .build()
+        let _: PurchaseParams = PurchaseParams.Builder(product: storeProduct)
+            .with(suppressStoreMultiSeatInvitationSheet: true)
+            .build()
+    }
+
     purchases.purchase(packageParams) { (_: StoreTransaction?, _: CustomerInfo?, _: Error?, _: Bool) in }
     purchases.purchase(productParams) { (_: StoreTransaction?, _: CustomerInfo?, _: Error?, _: Bool) in }
     #endif
@@ -393,6 +410,22 @@ private func checkAsyncMethods(purchases: Purchases) async {
         }
 
         let _: [PromotionalOffer] = await purchases.eligiblePromotionalOffers(forProduct: stp)
+        #endif
+
+        #if (os(iOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
+        if #available(iOS 27.3, *) {
+            let viewController: UIViewController! = nil
+            try await purchases.presentMultiSeatInvitationSheet(for: stp, from: viewController)
+            try await purchases.presentMultiSeatInvitationSheet(for: pack, from: viewController)
+        }
+        #endif
+
+        #if os(macOS) && canImport(AppKit)
+        if #available(macOS 27.3, *) {
+            let window: NSWindow! = nil
+            try await purchases.presentMultiSeatInvitationSheet(for: stp, from: window)
+            try await purchases.presentMultiSeatInvitationSheet(for: pack, from: window)
+        }
         #endif
 
         let webPurchaseRedemptionResult: WebPurchaseRedemptionResult = await purchases.redeemWebPurchase(

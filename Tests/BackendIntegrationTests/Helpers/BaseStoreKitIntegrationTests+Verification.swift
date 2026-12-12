@@ -33,6 +33,15 @@ extension BaseStoreKitIntegrationTests {
         }
     }
 
+    // Match StoreKit's current purchase date, not the SDK's captured fallback date.
+    func storeKitPurchaseDate(for transaction: StoreTransaction) -> Date? {
+        if Self.storeKitVersion == .storeKit1 {
+            return transaction.sk1Transaction?.transactionDate
+        } else {
+            return transaction.purchaseDate
+        }
+    }
+
     func verifyTransactionIsEventuallyRemovedFromSK1Queue(
         _ transaction: StoreTransaction,
         file: FileString = #filePath,
@@ -43,6 +52,19 @@ extension BaseStoreKitIntegrationTests {
             return !SKPaymentQueue.default().transactions.contains {
                 $0.transactionIdentifier == identifier &&
                     $0.payment.productIdentifier == transaction.productIdentifier
+            }
+        }.toEventually(beTrue(), timeout: .seconds(5))
+    }
+
+    func verifyTransactionIsEventuallyRemovedFromSK1Queue(
+        _ transaction: Transaction,
+        file: FileString = #filePath,
+        line: UInt = #line
+    ) async {
+        await expect(file: file, line: line) {
+            return !SKPaymentQueue.default().transactions.contains {
+                $0.transactionIdentifier == String(transaction.id) &&
+                    $0.payment.productIdentifier == transaction.productID
             }
         }.toEventually(beTrue(), timeout: .seconds(5))
     }
@@ -313,6 +335,33 @@ extension BaseStoreKitIntegrationTests {
             line: line,
             customerInfo.originalSource
         ).toNot(equal(.offlineEntitlements), description: "Expected original source not to be offline entitlements")
+    }
+
+    /// Polls `provider` until it returns a `CustomerInfo` with an active entitlement for `id`.
+    /// The delegate is updated asynchronously after a receipt is posted, so reading it immediately is racy.
+    static func waitForEntitlement(
+        _ provider: @escaping () -> CustomerInfo?,
+        id: String = BaseStoreKitIntegrationTests.entitlementIdentifier,
+        timeout: NimbleTimeInterval = .seconds(30),
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws -> CustomerInfo {
+        let deadline = Date().addingTimeInterval(Double(timeout.nanoseconds) / 1_000_000_000)
+
+        while true {
+            if let info = provider(), info.entitlements[id]?.isActive == true {
+                return info
+            }
+            if Date() >= deadline { break }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        XCTFail("Entitlement '\(id)' did not become active within \(timeout)", file: file, line: line)
+        throw WaitForEntitlementError.timedOut
+    }
+
+    enum WaitForEntitlementError: Swift.Error {
+        case timedOut
     }
 
     func verifyReceiptIsEventuallyPosted(

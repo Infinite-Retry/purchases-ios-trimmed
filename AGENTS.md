@@ -91,6 +91,7 @@ Key top-level directories: `Sources/`, `RevenueCatUI/`, `Tests/`, `Examples/`, `
 
 - `Examples/SampleCat/` is the reference for app integration code (offerings, paywalls, checkpoints, Customer Center). The dashboard download writes over its `Constants.swift`, so keep other values out of that file.
 - PaywallsTester, AutomatedSDKTestsApp, and `Tests/` are test tools with debug seams. Do not copy them into app code.
+- PaywallValidationTester (`tuist generate PaywallValidationTester`) opens the paywalls from the screenshot tests, so you can interact with them and debug them in Xcode. It loads the same offerings as `PaywallScreenshotTests` from `Tests/paywall-preview-resources`. Set the `OFFERING_ID` environment variable in the scheme to show only one offering; otherwise you swipe through all of them.
 
 ### Key Architectural Patterns
 
@@ -141,6 +142,24 @@ When logging to the debug console, follow the pattern with the strings in Revenu
 Tests use **XCTest**, **Nimble**, **swift-snapshot-testing**, and **OHHTTPStubs**. Test targets live under `Tests/` — explore subdirectories directly for the current layout.
 
 Choose the test that can reproduce the change. Use unit tests for SDK logic, PaywallFixtures for offline interaction tests, Emerge snapshots for appearance, and Maestro for complete app flows. Use PerformanceTests for peak memory and the workflow CPU runner for presentation or navigation costs. See the [iOS test guide](Contributing/TESTING.md) for test locations, local commands, and PR checks.
+
+### Preventing flaky tests
+
+- Prefer stable signals, such as callbacks, async results, captured requests, or resulting state, over log assertions.
+- Wait for the expected condition, not merely the first available snapshot or event. Do not use sleeps or timeout increases as synchronization; timeouts should only bound deterministic waits.
+- Tests must be order-independent and safe to retry in the same process. Isolate or reset state such as `UserDefaults`, caches, application-support files, app user IDs, subscriber attributes, and singleton state.
+- Prefer structured concurrency. Background work must have clear ownership, preserve priority and cancellation, and expose observable completion.
+- Cleanup must target the exact resource created by the test, be idempotent, and complete before teardown finishes.
+- Avoid defaults for parameters that change behavior. If requests are deduplicated, the deduplication key must include every input that can change the request or result.
+
+### StoreKit tests
+
+- Establish StoreKit state before configuring `Purchases`, because configuration starts observers immediately.
+- Prefer the existing helpers in `Tests/StoreKitUnitTests/TestHelpers/StoreKitTestHelpers.swift` over custom polling. Use identity-aware helpers and conditions, such as `verifyUnfinishedTransaction(withId:)` and `waitUntilUnfinishedTransactions(matching:)`, when asserting transaction state.
+- Capture and match the exact transaction ID. For SK2 cleanup, wait for that transaction to appear in `Transaction.unfinished`, finish it, and then wait for the same ID to disappear. Do not treat an initial empty result as stable because StoreKit state can be eventually consistent.
+- For OS-specific failures, particularly on iOS 27, first check `AvailabilityChecks` in `Tests/StoreKitUnitTests/TestHelpers/AvailabilityChecks.swift`. Reuse an existing named condition instead of adding inline version checks; add a new centralized condition only after proving the failure is platform-specific.
+- Keep StoreKit preflight enabled because disabling it can produce invalid environments and unrelated timeouts.
+- Treat SK1 and SK2 as separate synchronization models unless a helper genuinely supports both lifecycles.
 
 ### Performance tests
 

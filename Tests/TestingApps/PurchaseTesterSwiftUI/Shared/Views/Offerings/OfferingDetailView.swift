@@ -7,7 +7,7 @@
 
 import Foundation
 import SwiftUI
-import RevenueCat
+@_spi(Experimental) import RevenueCat
 
 #if canImport(UIKit) && !os(watchOS)
 import UIKit
@@ -46,6 +46,10 @@ struct OfferingDetailView: View {
         @State private var error: Error?
         @State private var purchaseSucceeded: Bool = false
 
+        @State private var seats: Int? = nil
+        @State private var isShowingSeatsAlert: Bool = false
+        @State private var seatsInput: String = ""
+
         private func checkIntroEligibility() async {
             guard self.eligibility == nil else { return }
             
@@ -76,15 +80,42 @@ struct OfferingDetailView: View {
                         } else {
                             Text("**Intro Elig:** <loading>")
                         }
+
+                        if let seats = self.seats {
+                            Text("**Seats:** \(seats)")
+                        }
                     }
                     
                     Spacer()
                     
                     Text("\(package.storeProduct.localizedPriceString)")
-                    
+
                 }
-                
+
+                if #available(iOS 27.3, macOS 27.3, tvOS 27.3, watchOS 27.3, visionOS 27.3, *),
+                   let multiSeatTieredPricing = package.storeProduct.multiSeatTieredPricing {
+                    Divider()
+
+                    MultiSeatTieredPricingView(multiSeatTieredPricing: multiSeatTieredPricing)
+                }
+
                 Divider()
+
+                #if compiler(>=6.4.4)
+                if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *) {
+                    Button("Set Seats") {
+                        self.seatsInput = self.seats.map(String.init) ?? ""
+                        self.isShowingSeatsAlert = true
+                    }
+                    .foregroundColor(.blue)
+                    .padding(.vertical, 10)
+                    .modifier(SeatsAlertModifier(isPresented: self.$isShowingSeatsAlert,
+                                                 input: self.$seatsInput,
+                                                 seats: self.$seats))
+
+                    Divider()
+                }
+                #endif
 
                 self.purchaseButton("Buy as Package") {
                     return await self.purchaseAsPackage()
@@ -166,14 +197,8 @@ struct OfferingDetailView: View {
             let result: PurchaseResult
             do {
                 let resultData: PurchaseResultData
-                if let metadata = customerData.metadata {
-                    #if ENABLE_TRANSACTION_METADATA
-                    let params = PurchaseParams.Builder(package: package).with(metadata: metadata).build()
-                    #else
-                    let params = PurchaseParams.Builder(package: package).build()
-                    print("⚠️ Warning - ENABLE_TRANSACTION_METADATA feature flag is not enabled")
-                    print("⚠️ Warning - Metadata will not be sent with the purchase")
-                    #endif
+                if self.hasCustomPurchaseParams {
+                    let params = self.applyingCustomPurchaseParams(to: PurchaseParams.Builder(package: package)).build()
                     resultData = try await Purchases.shared.purchase(params)
                 } else {
                     resultData = try await Purchases.shared.purchase(package: self.package)
@@ -199,14 +224,9 @@ struct OfferingDetailView: View {
             let result: PurchaseResult
             do {
                 let resultData: PurchaseResultData
-                if let metadata = customerData.metadata {
-                    #if ENABLE_TRANSACTION_METADATA
-                    let params = PurchaseParams.Builder(package: package).with(metadata: metadata).build()
-                    #else
-                    let params = PurchaseParams.Builder(package: package).build()
-                    print("⚠️ Warning - ENABLE_TRANSACTION_METADATA feature flag is not enabled")
-                    print("⚠️ Warning - Metadata will not be sent with the purchase")
-                    #endif
+                if self.hasCustomPurchaseParams {
+                    let builder = PurchaseParams.Builder(product: self.package.storeProduct)
+                    let params = self.applyingCustomPurchaseParams(to: builder).build()
                     resultData = try await Purchases.shared.purchase(params)
                 } else {
                     resultData = try await Purchases.shared.purchase(product: self.package.storeProduct)
@@ -232,7 +252,7 @@ struct OfferingDetailView: View {
             defer { self.isPurchasing = false }
 
             do {
-                let params = PurchaseParams.Builder(package: self.package)
+                let params = self.applyingCustomPurchaseParams(to: PurchaseParams.Builder(package: self.package))
                     .with(confirmInScene: scene)
                     .build()
                 let resultData = try await Purchases.shared.purchase(params)
@@ -258,7 +278,7 @@ struct OfferingDetailView: View {
             defer { self.isPurchasing = false }
 
             do {
-                let params = PurchaseParams.Builder(package: self.package)
+                let params = self.applyingCustomPurchaseParams(to: PurchaseParams.Builder(package: self.package))
                     .with(confirmInWindow: window)
                     .build()
                 let resultData = try await Purchases.shared.purchase(params)
@@ -291,6 +311,44 @@ struct OfferingDetailView: View {
         }
         #endif
 
+        /// Whether any user-configured purchase params (metadata, seats) are set.
+        private var hasCustomPurchaseParams: Bool {
+            return self.customerData.metadata != nil || self.seats != nil
+        }
+
+        /// Applies user-configured purchase params (metadata, seats) to the builder.
+        /// Params that aren't set are not passed in.
+        private func applyingCustomPurchaseParams(to builder: PurchaseParams.Builder) -> PurchaseParams.Builder {
+            var builder = builder
+
+            if let metadata = self.customerData.metadata {
+                #if ENABLE_TRANSACTION_METADATA
+                builder = builder.with(metadata: metadata)
+                #else
+                _ = metadata
+                print("⚠️ Warning - ENABLE_TRANSACTION_METADATA feature flag is not enabled")
+                print("⚠️ Warning - Metadata will not be sent with the purchase")
+                #endif
+            }
+
+            if let seats = self.seats {
+                #if compiler(>=6.4.4)
+                if #available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *) {
+                    builder = builder.with(seats: seats)
+                } else {
+                    print("⚠️ Warning - Seats require iOS 16.0+, macOS 13.0+, tvOS 16.0+ or watchOS 9.0+")
+                    print("⚠️ Warning - Seats will not be sent with the purchase")
+                }
+                #else
+                _ = seats
+                print("⚠️ Warning - Seats require building with Xcode 27.3+ (Swift 6.4.4+)")
+                print("⚠️ Warning - Seats will not be sent with the purchase")
+                #endif
+            }
+
+            return builder
+        }
+
         private func completedPurchase(_ data: PurchaseResultData) {
             print("🚀 Info 💁‍♂️ - Transaction: \(data.transaction?.description ?? "")")
             print("🚀 Info 💁‍♂️ - Info: \(data.customerInfo)")
@@ -316,6 +374,32 @@ struct OfferingDetailView: View {
             .padding(.vertical, 10)
         }
     }
+}
+
+@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, *)
+private struct SeatsAlertModifier: ViewModifier {
+
+    @Binding var isPresented: Bool
+    @Binding var input: String
+    @Binding var seats: Int?
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Set Seats", isPresented: self.$isPresented) {
+                TextField("Number of seats", text: self.$input)
+                    #if os(iOS) || os(visionOS)
+                    .keyboardType(.numberPad)
+                    #endif
+                Button("Set") {
+                    let trimmed = self.input.trimmingCharacters(in: .whitespacesAndNewlines)
+                    self.seats = trimmed.isEmpty ? nil : Int(trimmed)
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Enter the number of seats to purchase. Leave empty to clear.")
+            }
+    }
+
 }
 
 enum PurchaseResult {

@@ -52,6 +52,7 @@ final class CheckpointPresenter: CheckpointPresenterType {
     }
 
     func presentWorkflow(_ presentation: WorkflowPresentationRequest) async throws -> CheckpointPresentationOutcome {
+        try Task.checkCancellation()
         guard let token = self.slot.claim() else {
             throw CheckpointError.operationAlreadyInProgress
         }
@@ -580,6 +581,7 @@ extension DefaultPaywallPresenter {
                 self?.handleWorkflowPresentationError(error, behavior: behavior)
             }
         )
+        controller.checkpointFlowEventHandler = params.onFlowEvent
         self.prepareForPresentation(
             params: params,
             completion: completion,
@@ -631,11 +633,11 @@ func makeDefaultCheckpointPaywallViewController(
 ) -> PaywallViewController {
     let controller = PaywallViewController(
         checkpointOffering: params.offering,
+        customVariables: params.customVariables,
         displayCloseButton: true,
         workflowPresentationErrorHandler: workflowPresentationErrorHandler
     )
     controller.disableExitOffers()
-    controller.customVariables = params.customVariables
     return controller
 }
 #else

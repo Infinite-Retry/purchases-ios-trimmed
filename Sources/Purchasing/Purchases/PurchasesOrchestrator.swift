@@ -73,6 +73,7 @@ final class PurchasesOrchestrator {
     private let winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?
     private let dateProvider: DateProvider
     private let storeKit2ProductPurchaser: StoreKit2ProductPurchaserType
+    private let purchaseParamsValidator = PurchaseParamsValidator()
 
     let notificationCenter: NotificationCenter
 
@@ -304,6 +305,16 @@ final class PurchasesOrchestrator {
     }
 
     func purchase(params: PurchaseParams, trackDiagnostics: Bool, completion: @escaping PurchaseCompletedBlock) {
+        do {
+            try self.purchaseParamsValidator.validate(purchaseParams: params)
+        } catch {
+            let publicError = ErrorUtils.purchasesError(withUntypedError: error).asPublicError
+            self.operationDispatcher.dispatchOnMainActor {
+                completion(nil, nil, publicError, false)
+            }
+            return
+        }
+
         var product = params.product
         if product == nil {
             product = params.package?.storeProduct
@@ -336,18 +347,6 @@ final class PurchasesOrchestrator {
         let promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions? = nil
 
         #endif
-
-        // Validate quantity if provided
-        if let quantity = params.quantity {
-            guard quantity >= 1 && quantity <= 10 else {
-                let errorMessage = Strings.purchase.invalid_quantity(quantity: quantity).description
-                let error = ErrorUtils.purchaseInvalidError(message: errorMessage)
-                self.operationDispatcher.dispatchOnMainActor {
-                    completion(nil, nil, error.asPublicError, false)
-                }
-                return
-            }
-        }
 
         purchase(product: product,
                  package: params.package,
@@ -1370,7 +1369,9 @@ private extension PurchasesOrchestrator {
                                   observerMode: self.observerMode,
                                   originalPurchaseCompletedBy: nil,
                                   appTransaction: appTransactionJWS,
-                                  appUserID: currentAppUserID) { result in
+                                  sdkOriginated: false,
+                                  appUserID: currentAppUserID,
+                                  containsAttributionData: false) { result in
 
                     self.handlePostReceiptResult(result,
                                                  transactionData: transactionData,

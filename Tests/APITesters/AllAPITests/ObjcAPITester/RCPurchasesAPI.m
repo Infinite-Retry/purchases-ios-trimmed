@@ -174,6 +174,17 @@ NSURL *url;
     }
     RCPurchaseParams *productParams = [productParamBuilder build];
 
+    if (@available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)) {
+        RCPurchaseParams * __unused packageSeatsParams = [[[[RCPurchaseParamsBuilder alloc] initWithPackage:pack]
+                                                           withSeats:3] build];
+        RCPurchaseParams * __unused productSeatsParams = [[[[RCPurchaseParamsBuilder alloc] initWithProduct:storeProduct]
+                                                           withSeats:3] build];
+        RCPurchaseParams * __unused packageSuppressInvitationSheetParams = [[[[RCPurchaseParamsBuilder alloc] initWithPackage:pack]
+                                                                            withSuppressStoreMultiSeatInvitationSheet:YES] build];
+        RCPurchaseParams * __unused productSuppressInvitationSheetParams = [[[[RCPurchaseParamsBuilder alloc] initWithProduct:storeProduct]
+                                                                            withSuppressStoreMultiSeatInvitationSheet:YES] build];
+    }
+
     // Win-back offers
     if (@available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)) {
         [p eligibleWinBackOffersForProduct:storeProduct
@@ -264,6 +275,30 @@ NSURL *url;
 #if TARGET_OS_IPHONE && !TARGET_OS_TV && !TARGET_OS_WATCH
     if (@available(iOS 14.0, *)) {
         [p presentCodeRedemptionSheet];
+    }
+#endif
+
+#if (TARGET_OS_IPHONE || TARGET_OS_MACCATALYST) && !TARGET_OS_TV && !TARGET_OS_WATCH && !TARGET_OS_VISION
+    if (@available(iOS 27.3, *)) {
+        UIViewController *viewController = nil;
+        [p presentMultiSeatInvitationSheetForStoreProduct:storeProduct
+                                       fromViewController:viewController
+                                               completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatInvitationSheetForPackage:pack
+                                  fromViewController:viewController
+                                          completion:^(NSError * _Nullable error) { }];
+    }
+#endif
+
+#if TARGET_OS_OSX
+    if (@available(macOS 27.3, *)) {
+        NSWindow *window = nil;
+        [p presentMultiSeatInvitationSheetForStoreProduct:storeProduct
+                                               fromWindow:window
+                                               completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatInvitationSheetForPackage:pack
+                                          fromWindow:window
+                                          completion:^(NSError * _Nullable error) { }];
     }
 #endif
 

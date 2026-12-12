@@ -164,6 +164,24 @@ class ETagManagerTests: TestCase {
         expect(response).to(beNil())
     }
 
+    func testBackendResponseIsReturnedIf304ContainsNoETagAndItHasAlreadyRetried() throws {
+        let response = try XCTUnwrap(
+            self.eTagManager.httpResultFromCacheOrBackend(
+                with: self.responseForTest(url: Self.testURL,
+                                           body: nil,
+                                           eTag: nil,
+                                           statusCode: .notModified,
+                                           requestDate: Date()),
+                request: URLRequest(url: Self.testURL),
+                retried: true,
+                isFallbackURLRequest: false
+            )
+        )
+
+        expect(response.httpStatusCode) == .notModified
+        expect(response.body).to(beEmpty())
+    }
+
     func testBackendResponseIsReturnedIf304AndCantFindCachedAndItHasAlreadyRetried() throws {
         let request = URLRequest(url: Self.testURL)
         let responseObject = try JSONSerialization.data(withJSONObject: ["a": "response"])
@@ -205,6 +223,52 @@ class ETagManagerTests: TestCase {
         )
 
         expect(response).to(beNil())
+    }
+
+    func testReturnsNilIf304ETagDoesNotMatchStoredETag() throws {
+        let request = URLRequest(url: Self.testURL)
+
+        try self.mockStoredETagResponse(for: request, statusCode: .success, verificationResult: .verified)
+
+        let response = self.eTagManager.httpResultFromCacheOrBackend(
+            with: self.responseForTest(url: Self.testURL,
+                                       body: nil,
+                                       eTag: Self.testETag2,
+                                       statusCode: .notModified,
+                                       verificationResult: .verified),
+            request: request,
+            retried: false,
+            isFallbackURLRequest: false
+        )
+
+        expect(response).to(beNil())
+        expect(self.mockCache.saveDataInvocations).to(beEmpty())
+    }
+
+    func testBackendResponseIsReturnedIf304ETagDoesNotMatchStoredETagAndItHasAlreadyRetried() throws {
+        let request = URLRequest(url: Self.testURL)
+
+        let cachedResponse = try self.mockStoredETagResponse(for: request,
+                                                             statusCode: .success,
+                                                             verificationResult: .verified)
+
+        let response = try XCTUnwrap(
+            self.eTagManager.httpResultFromCacheOrBackend(
+                with: self.responseForTest(url: Self.testURL,
+                                           body: nil,
+                                           eTag: Self.testETag2,
+                                           statusCode: .notModified,
+                                           verificationResult: .verified),
+                request: request,
+                retried: true,
+                isFallbackURLRequest: false
+            )
+        )
+
+        expect(response.httpStatusCode) == .notModified
+        expect(response.body).to(beEmpty())
+        expect(response.body) != cachedResponse
+        expect(self.mockCache.saveDataInvocations).to(beEmpty())
     }
 
     func testResponseIsStoredIfResponseCodeIs200AndVerificationWasNotRequested() throws {
@@ -1177,6 +1241,7 @@ private extension ETagManagerTests {
     private static let testURL2 = HTTPRequest.Path.getCustomerInfo(appUserID: "appUserID_2").url(preferIAMPath: false)!
 
     static let testETag = "etag_1"
+    static let testETag2 = "etag_2"
 
 }
 

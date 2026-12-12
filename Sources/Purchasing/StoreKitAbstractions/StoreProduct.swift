@@ -301,31 +301,47 @@ public extension StoreProduct {
     }
 
     /// Calculates the price of this subscription product per day.
+    /// - Note: Uses two fraction digits to preserve this API's historical behavior.
     /// - Returns: `nil` if the product is not a subscription.
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var pricePerDay: NSDecimalNumber? {
-        return self.subscriptionPeriod?.pricePerDay(withTotalPrice: self.price) as NSDecimalNumber?
+        return self.subscriptionPeriod?.pricePerDay(
+            withTotalPrice: self.price,
+            fractionDigits: 2
+        ) as NSDecimalNumber?
     }
 
     /// Calculates the price of this subscription product per week.
+    /// - Note: Uses two fraction digits to preserve this API's historical behavior.
     /// - Returns: `nil` if the product is not a subscription.
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var pricePerWeek: NSDecimalNumber? {
-        return self.subscriptionPeriod?.pricePerWeek(withTotalPrice: self.price) as NSDecimalNumber?
+        return self.subscriptionPeriod?.pricePerWeek(
+            withTotalPrice: self.price,
+            fractionDigits: 2
+        ) as NSDecimalNumber?
     }
 
     /// Calculates the price of this subscription product per month.
+    /// - Note: Uses two fraction digits to preserve this API's historical behavior.
     /// - Returns: `nil` if the product is not a subscription.
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var pricePerMonth: NSDecimalNumber? {
-        return self.subscriptionPeriod?.pricePerMonth(withTotalPrice: self.price) as NSDecimalNumber?
+        return self.subscriptionPeriod?.pricePerMonth(
+            withTotalPrice: self.price,
+            fractionDigits: 2
+        ) as NSDecimalNumber?
     }
 
     /// Calculates the price of this subscription product per year.
+    /// - Note: Uses two fraction digits to preserve this API's historical behavior.
     /// - Returns: `nil` if the product is not a subscription.
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var pricePerYear: NSDecimalNumber? {
-        return self.subscriptionPeriod?.pricePerYear(withTotalPrice: self.price) as NSDecimalNumber?
+        return self.subscriptionPeriod?.pricePerYear(
+            withTotalPrice: self.price,
+            fractionDigits: 2
+        ) as NSDecimalNumber?
     }
 
     /// The price of the `introductoryPrice` formatted using ``priceFormatter``.
@@ -342,7 +358,7 @@ public extension StoreProduct {
     /// - ``localizedPricePerYear``
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var localizedPricePerDay: String? {
-        return self.formattedString(for: self.pricePerDay)
+        return self.localizedPricePerPeriod(calculatedBy: SubscriptionPeriod.pricePerDay)
     }
 
     /// The formatted price per week using ``StoreProduct/priceFormatter``.
@@ -352,7 +368,7 @@ public extension StoreProduct {
     /// - ``localizedPricePerYear``
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var localizedPricePerWeek: String? {
-        return self.formattedString(for: self.pricePerWeek)
+        return self.localizedPricePerPeriod(calculatedBy: SubscriptionPeriod.pricePerWeek)
     }
 
     /// The formatted price per month using ``StoreProduct/priceFormatter``.
@@ -362,7 +378,7 @@ public extension StoreProduct {
     /// - ``localizedPricePerYear``
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var localizedPricePerMonth: String? {
-        return self.formattedString(for: self.pricePerMonth)
+        return self.localizedPricePerPeriod(calculatedBy: SubscriptionPeriod.pricePerMonth)
     }
 
     /// The formatted price per year using ``StoreProduct/priceFormatter``.
@@ -372,7 +388,7 @@ public extension StoreProduct {
     /// - ``localizedPricePerMonth``
     @available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *)
     @objc var localizedPricePerYear: String? {
-        return self.formattedString(for: self.pricePerYear)
+        return self.localizedPricePerPeriod(calculatedBy: SubscriptionPeriod.pricePerYear)
     }
 
 }
@@ -439,6 +455,20 @@ public extension StoreProduct {
 }
 
 private extension StoreProduct {
+
+    func localizedPricePerPeriod(
+        calculatedBy calculation: (SubscriptionPeriod) -> (Decimal, Int) -> Decimal
+    ) -> String? {
+        guard let formatter = self.priceFormatter,
+              let period = self.subscriptionPeriod
+        else {
+            return nil
+        }
+
+        let price = calculation(period)(self.price, formatter.maximumFractionDigits)
+
+        return formatter.string(from: price as NSDecimalNumber)
+    }
 
     func formattedString(for price: NSDecimalNumber?) -> String? {
         guard let formatter = self.priceFormatter,

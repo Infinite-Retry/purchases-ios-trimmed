@@ -65,7 +65,10 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
         let checker = self.createEligibilityChecker(manager: manager)
         _ = try await manager.products(withIdentifiers: [Self.productID])
 
-        let eligibility = try await checker.sk2CheckEligibility([Self.productID])
+        let eligibility = try await checker.sk2CheckEligibility(
+            [Self.productID],
+            checkSubscriptionGroup: Self.alwaysEligible
+        )
 
         expect(eligibility[Self.productID]?.status) == .eligible
     }
@@ -103,7 +106,10 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
         manager.cache(product)
         let checker = self.createEligibilityChecker(manager: manager)
 
-        let eligibility = try await checker.sk2CheckEligibility([Self.productID])
+        let eligibility = try await checker.sk2CheckEligibility(
+            [Self.productID],
+            checkSubscriptionGroup: Self.alwaysEligible
+        )
         let generalProducts = try await manager.products(withIdentifiers: [Self.productID])
 
         expect(eligibility[Self.productID]?.status) == .eligible
@@ -131,7 +137,8 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
         _ = try await manager.products(withIdentifiers: [Self.productID])
 
         let eligibility = try await checker.sk2CheckEligibility(
-            [Self.productID, "lifetime"]
+            [Self.productID, "lifetime"],
+            checkSubscriptionGroup: Self.alwaysEligible
         )
 
         expect(eligibility[Self.productID]?.status) == .eligible
@@ -147,7 +154,12 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
         let fetcher = self.createDeferredFetcher(result: .success([oldProduct]))
         let manager = CachingProductsManager(manager: fetcher)
         let checker = self.createEligibilityChecker(manager: manager)
-        let task = Task { try await checker.sk2CheckEligibility([Self.productID]) }
+        let task = Task {
+            try await checker.sk2CheckEligibility(
+                [Self.productID],
+                checkSubscriptionGroup: Self.alwaysEligible
+            )
+        }
         defer { task.cancel() }
         try await asyncWait(description: "Eligibility product response was not captured", timeout: .seconds(5)) {
             fetcher.deferredProductsRequestCount == 1
@@ -192,6 +204,12 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
 
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 private extension CachingProductsManagerIntegrationTests {
+
+    /// These tests verify product caching and request coordination, not StoreKit's mutable eligibility state.
+    /// Returning `true` keeps that path deterministic while still requiring a valid SK2 intro-offer product.
+    static func alwaysEligible(_: String) async -> Bool {
+        return true
+    }
 
     func createDeferredFetcher(result: Result<Set<StoreProduct>, PurchasesError>) -> MockProductsManager {
         let fetcher = MockProductsManager(

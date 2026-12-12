@@ -16,11 +16,32 @@ require_relative 'workflow_trace'
 require 'rexml/document'
 require 'json'
 require 'open3'
+require 'tmpdir'
 
 default_platform(:ios)
 
 def current_version_number
   File.read("#{File.dirname(__FILE__)}/../.version").strip
+end
+
+# Installation tests need the SDK at the root of a Git source. This SDK can be a folder of a larger
+# repository, so they read a scratch repository holding only this folder's tree at HEAD.
+def sdk_folder_repository
+  sdk_root = File.expand_path('..', __dir__)
+  git = lambda do |*args, env: {}|
+    output, status = Open3.capture2(env, 'git', '-C', sdk_root, *args)
+    UI.user_error!("git #{args.join(' ')} failed") unless status.success?
+    output.strip
+  end
+  head_date = git.call('show', '-s', '--format=%cI', 'HEAD')
+  commit = git.call('commit-tree', 'HEAD:./', '-m', 'RevenueCat',
+                    env: { 'GIT_AUTHOR_NAME' => 'CI', 'GIT_AUTHOR_EMAIL' => 'ci@localhost', 'GIT_AUTHOR_DATE' => head_date,
+                           'GIT_COMMITTER_NAME' => 'CI', 'GIT_COMMITTER_EMAIL' => 'ci@localhost', 'GIT_COMMITTER_DATE' => head_date })
+  repository = File.join(Dir.tmpdir, 'purchases-root.git')
+  FileUtils.rm_rf(repository)
+  git.call('init', '-q', '--bare', repository)
+  git.call('push', '-q', repository, "#{commit}:refs/heads/main")
+  { url: "file://#{repository}", commit: commit }
 end
 
 # Hack to work around a Fastlane quirk where plugin actions are run from the parent of the current working directory.
@@ -61,7 +82,8 @@ files_to_update_on_latest_stable_releases = {
   './Examples/SampleCat/SampleCat.xcodeproj/project.pbxproj' => PACKAGE_VERSION_PATTERNS
 }
 
-INTERNAL_REPO_NAME = 'purchases-ios_internal'
+INTERNAL_REPO_NAME = current_repo_name
+CURRENT_REPOSITORY = "#{ENV.fetch('CIRCLE_PROJECT_USERNAME', 'RevenueCat')}/#{ENV.fetch('CIRCLE_PROJECT_REPONAME', INTERNAL_REPO_NAME)}"
 PUBLIC_REPO_NAME = 'purchases-ios'
 PAYWALL_PREVIEW_RESOURCES_REPO_NAME = 'paywall-preview-resources'
 CHANGELOG_LATEST_PATH = './CHANGELOG.latest.md'
@@ -149,6 +171,25 @@ platform :ios do
 
   desc "Write the purchases-ios-admob release notes to changelog_path"
   lane :admob_changelog do |options|
+    adapter_changelog(options.merge(filter_label: 'pr:admob'))
+  end
+
+  desc "Make github release for purchases-ios-admob from the notes written by admob_changelog"
+  lane :admob_github_release do |options|
+    adapter_github_release(options.merge(repo_name: 'purchases-ios-admob'))
+  end
+
+  desc "Write the purchases-ios-ads release notes to changelog_path"
+  lane :ads_changelog do |options|
+    adapter_changelog(options.merge(filter_label: 'pr:rcads'))
+  end
+
+  desc "Make github release for purchases-ios-ads from the notes written by ads_changelog"
+  lane :ads_github_release do |options|
+    adapter_github_release(options.merge(repo_name: 'purchases-ios-ads'))
+  end
+
+  private_lane :adapter_changelog do |options|
     version = options[:version] || current_version_number
     changelog_path = options[:changelog_path] || UI.user_error!("Missing changelog_path")
     changelog = Fastlane::Helper::VersioningHelper.auto_generate_changelog_variants(
@@ -159,32 +200,32 @@ platform :ios do
       nil,
       nil,
       version,
-      filter_labels: ['pr:admob']
+      filter_labels: [options[:filter_label]]
     )[:without_pr_references]
     File.write(changelog_path, changelog.empty? ? "Release #{version}" : changelog)
   end
 
-  desc "Make github release for purchases-ios-admob from the notes written by admob_changelog"
-  lane :admob_github_release do |options|
+  private_lane :adapter_github_release do |options|
     version = options[:version] || current_version_number
     changelog_path = options[:changelog_path] || UI.user_error!("Missing changelog_path")
+    repo_name = options[:repo_name]
 
-    # Resolve the commit SHA for the tag on purchases-ios-admob, since the current
+    # Resolve the commit SHA for the tag on the adapter repo, since the current
     # repo HEAD belongs to purchases-ios and would be invalid for that repo.
     tag_ref_resp = Fastlane::Helper::GitHubHelper.github_api_call_with_retry(
       server_url: 'https://api.github.com',
       api_token: ENV["GITHUB_TOKEN"],
       http_method: 'GET',
-      path: "/repos/RevenueCat/purchases-ios-admob/git/ref/tags/#{version}"
+      path: "/repos/RevenueCat/#{repo_name}/git/ref/tags/#{version}"
     )
-    admob_commitish = JSON.parse(tag_ref_resp[:body])['object']['sha']
+    adapter_commitish = JSON.parse(tag_ref_resp[:body])['object']['sha']
 
     create_github_release(
       version: version,
-      repo_name: 'purchases-ios-admob',
+      repo_name: repo_name,
       github_api_token: ENV["GITHUB_TOKEN"],
       changelog_latest_path: changelog_path,
-      commitish: admob_commitish
+      commitish: adapter_commitish
     )
   end
 
@@ -237,7 +278,7 @@ platform :ios do
 
     create_or_checkout_branch(branch_name: branch_name)
 
-    new_hash = sh("git", "ls-remote", "https://github.com/RevenueCat/#{PAYWALL_PREVIEW_RESOURCES_REPO_NAME}.git", "refs/heads/main").split("\t").first
+    new_hash = sh("git", "ls-remote", "git@github.com:RevenueCat/#{PAYWALL_PREVIEW_RESOURCES_REPO_NAME}.git", "refs/heads/main").split("\t").first
     UI.important("Updating paywall preview resources commit to #{new_hash}")
     update_paywall_preview_resources_commit(new_hash)
 
@@ -593,7 +634,7 @@ platform :ios do
       "bundle", "exec", "emerge", "upload", "snapshots",
       "--name", name,
       "--id", id,
-      "--repo-name", "RevenueCat/purchases-ios_internal"
+      "--repo-name", CURRENT_REPOSITORY
     ]
     args.push("--client-library", options[:client_library]) if options[:client_library]
     args.push("--project-root", options[:project_root]) if options[:project_root]
@@ -787,7 +828,7 @@ platform :ios do
         server_url: 'https://api.github.com',
         api_token: token,
         http_method: 'GET',
-        path: "/repos/RevenueCat/#{INTERNAL_REPO_NAME}/pulls/#{pr_number}"
+        path: "/repos/#{CURRENT_REPOSITORY}/pulls/#{pr_number}"
       )
       (response[:json]["labels"] || []).map { |label| label["name"] }
     end
@@ -796,7 +837,7 @@ platform :ios do
   private_lane :send_to_emerge do |options|
     pr_number = detect_pr_number
 
-    emerge_args = {repo_name: "RevenueCat/purchases-ios_internal"}
+    emerge_args = {repo_name: CURRENT_REPOSITORY}
     emerge_args[:pr_number] = pr_number if pr_number
     emerge_args[:app_id_suffix] = options[:app_id_suffix]
 
@@ -878,24 +919,25 @@ platform :ios do
     scan(scan_options)
   end
 
-  # Screen reader behavior can only be asserted against the real accessibility tree, which SwiftUI
-  # builds for an assistive technology client and not under XCTest. Needs no API key: the paywall
-  # under test is one of PaywallsTester's local sample paywalls.
-  desc "Runs the paywall accessibility UI tests"
-  lane :paywall_accessibility_ui_tests do
-    scan(
-      step_name: "scan - paywall accessibility UI tests",
-      workspace: "RevenueCat-Tuist.xcworkspace",
-      scheme: "PaywallFixturesUITests",
-      device: ENV['SCAN_DEVICE'] || "iPhone 16 Pro",
-      ensure_devices_found: true,
-      prelaunch_simulator: true,
-      output_types: 'junit',
-      result_bundle: true,
-      configuration: 'Debug',
-      output_directory: "fastlane/test_output/paywall_accessibility",
-      number_of_retries: 2
-    )
+  # The whole PaywallFixturesUITests scheme: package selection, tabs, accessibility, and the rest.
+  # Needs no API key. The paywalls are local fixtures.
+  desc "Runs the PaywallFixtures UI tests"
+  lane :paywall_fixtures_ui_tests do
+    %w[PaywallFixturesUITests ExternalPaywallFixtureUITests].each do |scheme|
+      scan(
+        step_name: "scan - #{scheme}",
+        workspace: "RevenueCat-Tuist.xcworkspace",
+        scheme: scheme,
+        device: ENV['SCAN_DEVICE'] || "iPhone 16 Pro",
+        ensure_devices_found: true,
+        prelaunch_simulator: true,
+        output_types: 'junit',
+        result_bundle: true,
+        configuration: 'Debug',
+        output_directory: "fastlane/test_output/#{scheme}",
+        number_of_retries: 2
+      )
+    end
   end
 
   desc "Runs all the tvOS tests"
@@ -1651,23 +1693,9 @@ platform :ios do
     github_release(version: version_number)
   end
 
-  desc "Release to CocoaPods"
-  lane :push_revenuecat_pod do |options|
-    pod_push_with_error_handling(path: "RevenueCat.podspec", synchronous: true)
-  end
-
-  desc "Release to CocoaPods"
-  lane :push_revenuecatui_pod do |options|
-    pod_push_with_error_handling(path: "RevenueCatUI.podspec", synchronous: true)
-  end
-
   desc "Tag current branch with current version number"
   lane :tag_current_branch do |options|
-    version_number = current_version_number
-    check_no_git_tag_exists(version_number)
-
-    add_git_tag(tag: version_number)
-    push_git_tags(tag: version_number)
+    create_release_tag(version: current_version_number)
   end
 
   desc "Trigger bump"
@@ -1797,49 +1825,43 @@ platform :ios do
     UI.important "Workflow: #{workflow_url}"
   end
 
-  desc "Record and compare workflow CPU traces"
+  desc "Compare main-thread CPU for each Continue tap against a Git revision"
   lane :workflow_trace do |options|
-    UI.user_error!("Pass output:DIRECTORY.") unless options[:output]
-    root = File.expand_path('..', __dir__)
+    UI.user_error!("Pass base:REVISION and output:DIRECTORY.") unless options[:base] && options[:output]
+    root = WorkflowTrace::ROOT
     output = File.expand_path(options[:output], root)
     UI.user_error!("Use a new output directory to preserve previous results.") if File.exist?(output)
-    baseline = File.expand_path(options[:baseline], root) if options[:baseline] && !options[:record_baseline]
-    if baseline && !File.file?(File.join(baseline, 'summary.json'))
-      UI.user_error!("Missing #{baseline}/summary.json. Record a baseline before the comparison.")
+
+    Dir.chdir(root) do
+      base = sh('git', 'rev-parse', '--verify', '--end-of-options', "#{options[:base]}^{commit}", log: false).strip
+      candidate = sh('git', 'rev-parse', 'HEAD', log: false).strip
+      Dir.mkdir(output)
+      unless WorkflowTrace.base_has_timer?(base)
+        reason = "The base revision lacks the workflow navigation CPU timer."
+        File.write(File.join(output, 'summary.json'), JSON.pretty_generate(
+          status: 'skipped', reason: reason, base: base, candidate: candidate
+        ) + "\n")
+        UI.important("Skipped CPU comparison for #{base}. #{reason}")
+        next
+      end
+
+      device = options[:device]
+      unless device
+        devices = JSON.parse(sh('xcrun', 'simctl', 'list', 'devices', 'available', '-j', log: false)).fetch('devices')
+        runtime_devices = devices.fetch('com.apple.CoreSimulator.SimRuntime.iOS-27-2', [])
+        matches = runtime_devices.select { |entry| entry['name'] == 'iPhone 17' }
+        UI.user_error!("Expected one iPhone 17 simulator with iOS 27.2. Found #{matches.size}.") unless matches.one?
+        device = matches.first.fetch('udid')
+      end
+      dirty = !sh('git', 'status', '--porcelain', '--untracked-files=normal', log: false).strip.empty?
+      Dir.mktmpdir('workflow-cpu') do |dir|
+        build = File.join(dir, 'build')
+        sh('bash', 'fastlane/build_cpu_measurement.sh', base, device, build)
+        WorkflowTrace.new(device: device, output: output).run(
+          build_dir: build, base: base, candidate: dirty ? "#{candidate} (working tree)" : candidate
+        )
+      end
     end
-
-    device = options[:device]
-    unless device
-      devices = JSON.parse(sh('xcrun', 'simctl', 'list', 'devices', 'available', '-j', log: false)).fetch('devices')
-      runtime_devices = devices.fetch('com.apple.CoreSimulator.SimRuntime.iOS-27-0', [])
-      matches = runtime_devices.select { |entry| entry['name'] == 'iPhone 17' }
-      UI.user_error!("Expected one iPhone 17 simulator with iOS 27.0. Found #{matches.size}.") unless matches.one?
-      device = matches.first.fetch('udid')
-    end
-    derived_data = File.expand_path(ENV.fetch('WORKFLOW_TRACE_DERIVED_DATA', '.build/workflow-trace'), root)
-
-    xcodebuild(
-      build: true,
-      workspace: File.join(root, 'RevenueCat-Tuist.xcworkspace'),
-      scheme: 'AutomatedSDKTestsApp',
-      configuration: 'Release',
-      destination: "platform=iOS Simulator,id=#{device}",
-      derivedDataPath: derived_data,
-      buildlog_path: derived_data,
-      build_settings: {
-        'ENABLE_TESTABILITY' => 'YES', 'CODE_SIGNING_ALLOWED' => 'NO', 'ONLY_ACTIVE_ARCH' => 'YES',
-        'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => '$(inherited) DEBUG',
-        'SWIFT_OPTIMIZATION_LEVEL' => '-O', 'DEBUG_INFORMATION_FORMAT' => 'dwarf-with-dsym'
-      }
-    )
-
-    code = WorkflowTrace.new(
-      device: device, output: output,
-      app: File.join(derived_data, 'Build/Products/Release-iphonesimulator/AutomatedSDKTestsApp.app'),
-      baseline: baseline,
-      iterations: options[:iterations] || WorkflowMetrics::MIN_ITERATIONS
-    ).run
-    UI.user_error!("Workflow benchmark failed. See #{output}/comparison.txt.") unless code.zero?
   end
 
   desc "Push updated performance baselines to the PR branch"
@@ -2216,11 +2238,39 @@ platform :ios do
     generate_snapshots = ENV["CIRCLECI_TESTS_GENERATE_SNAPSHOTS"] == "true"
     test_configuration = generate_snapshots ? "GenerateSnapshots" : "Default"
     xcargs = "-collect-test-diagnostics never"
+    test_selector = options[:test_selector].to_s.strip
+    isolated_test = !test_selector.empty?
+    parallel_test_execution = ENV.fetch("CIRCLE_NODE_TOTAL", "1").to_i > 1
+    retries_disabled = isolated_test || parallel_test_execution
+    test_plan_name = options[:test_plan] || "BackendIntegrationTests-All"
+    test_plan_path = File.join(__dir__, "..", "BackendIntegrationTests", "#{test_plan_name}.xctestplan")
+    original_test_plan = nil
+
+    if isolated_test && generate_snapshots
+      UI.user_error!("test_selector cannot be combined with snapshot generation")
+    end
 
     replace_api_key_integration_tests
 
     success = false
     begin
+      if isolated_test
+        unless test_selector.match?(%r{\A[A-Za-z_][A-Za-z0-9_]*/[A-Za-z_][A-Za-z0-9_]*(?:/[A-Za-z_][A-Za-z0-9_]*)?\z})
+          UI.user_error!("test_selector must use the format TestTarget/TestClass or TestTarget/TestClass/testMethod")
+        end
+      end
+
+      if retries_disabled
+        # Isolated and parallel full-job executions must produce raw samples. Xcode rejects
+        # `-test-iterations 1` while the test plan also defines repetition settings, so
+        # temporarily remove those settings and restore the original plan in `ensure`.
+        original_test_plan = File.read(test_plan_path)
+        test_plan = JSON.parse(original_test_plan)
+        test_plan.fetch("defaultOptions").delete("maximumTestRepetitions")
+        test_plan.fetch("defaultOptions").delete("testRepetitionMode")
+        File.write(test_plan_path, JSON.pretty_generate(test_plan))
+      end
+
       scan_options = {
         workspace: 'RevenueCat-Tuist.xcworkspace',
         scheme: "BackendIntegrationTests",
@@ -2234,12 +2284,17 @@ platform :ios do
         only_test_configurations: [test_configuration],
         configuration: 'Debug',
         output_directory: "fastlane/test_output/xctest/ios",
-        number_of_retries: generate_snapshots ? 0 : 5,
+        number_of_retries: (generate_snapshots || retries_disabled) ? 0 : 5,
         fail_build: !generate_snapshots,
       }
+      if isolated_test
+        scan_options.merge!(
+          only_testing: [test_selector],
+          number_of_retries: 0,
+          parallel_testing: false
+        )
+      end
       if ENV["RC_STOREKIT_TEST_PREFLIGHT"] == "1" && !generate_snapshots
-        test_plan_name = options[:test_plan] || "BackendIntegrationTests-All"
-        test_plan_path = File.join(__dir__, "..", "BackendIntegrationTests", "#{test_plan_name}.xctestplan")
         preflight_tests = JSON.parse(File.read(test_plan_path)).fetch("testTargets").map do |target|
           "#{target.fetch("target").fetch("name")}/BackendStoreKitPreflightTests"
         end
@@ -2254,11 +2309,31 @@ platform :ios do
         ))
       end
       scan(scan_options)
+      if isolated_test
+        xcresult_path = lane_context[SharedValues::SCAN_GENERATED_XCRESULT_PATH]
+        unless xcresult_path && File.exist?(xcresult_path)
+          UI.user_error!("No xcresult was generated for isolated test selector '#{test_selector}'")
+        end
+
+        test_summary = JSON.parse(
+          sh(
+            "xcrun", "xcresulttool", "get", "test-results", "summary",
+            "--path", xcresult_path, "--compact",
+            log: false
+          )
+        )
+        if test_summary.fetch("totalTestCount").zero?
+          UI.user_error!(
+            "No tests executed for isolated selector '#{test_selector}' in test plan '#{test_plan_name}'"
+          )
+        end
+      end
       success = true
-    rescue => exception
-      raise exception
     ensure
-      if options[:test_plan] == "BackendIntegrationTests-All-CI"
+      if original_test_plan
+        File.write(test_plan_path, original_test_plan)
+      end
+      if options[:test_plan] == "BackendIntegrationTests-All-CI" && !isolated_test && !parallel_test_execution
         # In the All CI backend integration test plan the load shedder tests are ran against us-east-1 and us-east-2 and all the other tests are ran against production
         slack_backend_integration_test_results(
           platform: "iOS",
@@ -2322,7 +2397,8 @@ platform :ios do
     old_kind_line = "kind = branch;"
     new_kind_line = "kind = revision;"
 
-    commit_hash = last_git_commit[:commit_hash]
+    repository = sdk_folder_repository
+    commit_hash = repository[:commit]
     old_branch_line = "branch = main;"
     new_revision_line = "revision = #{commit_hash};"
 
@@ -2339,11 +2415,10 @@ platform :ios do
     )
 
     # PR commits only exist in the internal repository, so resolve the package from this checkout.
-    local_repository_url = "file://#{File.expand_path('..', __dir__)}"
     ["https://github.com/RevenueCat/purchases-ios.git\";", "https://github.com/RevenueCat/purchases-ios\";"].each do |public_repository_url|
       replace_text_in_files(
         previous_text: public_repository_url,
-        new_text: "#{local_repository_url}\";",
+        new_text: "#{repository[:url]}\";",
         paths_of_files_to_update: project_file_locations
       )
     end
@@ -2963,7 +3038,7 @@ platform :ios do
       next
     end
 
-    repo = "RevenueCat/#{INTERNAL_REPO_NAME}"
+    repo = CURRENT_REPOSITORY
     existing = find_pr_comment(repo, pr_number, token, ApiDiffHelper::API_DIFF_COMMENT_MARKER)
 
     unless ApiDiffHelper.comment_needed?(options[:reports_by_target], options[:breaks], existing&.dig("body"), options[:scheme])
@@ -3044,7 +3119,7 @@ platform :ios do
     sha = sh("git", "rev-parse", "HEAD", log: false).strip
     next "" if sha.empty?
 
-    "<https://github.com/RevenueCat/#{INTERNAL_REPO_NAME}/commit/#{sha}|#{sha[0, 7]}>"
+    "<https://github.com/#{CURRENT_REPOSITORY}/commit/#{sha}|#{sha[0, 7]}>"
   end
 
 
@@ -3169,7 +3244,7 @@ platform :ios do
       next
     end
 
-    repo = "RevenueCat/#{INTERNAL_REPO_NAME}"
+    repo = CURRENT_REPOSITORY
     job = ENV["CIRCLE_JOB"]
     build_url = ENV["CIRCLE_BUILD_URL"]
     marker = "<!-- cci-test-failure:#{job} -->"
@@ -3233,7 +3308,7 @@ platform :ios do
       next
     end
 
-    repo = "RevenueCat/#{INTERNAL_REPO_NAME}"
+    repo = CURRENT_REPOSITORY
     job = ENV["CIRCLE_JOB"]
     marker = "<!-- cci-test-failure:#{job} -->"
 
@@ -3295,16 +3370,50 @@ platform :mac do
 end
 
 def check_no_git_tag_exists(version_number)
-  if git_tag_exists(tag: version_number, remote: true, remote_name: 'origin')
-    raise "git tag with version #{version_number} already exists!"
+  tag = Fastlane::Helper::ReleaseTagsHelper.tag_for_version(version_number)
+  if git_tag_exists(tag: tag, remote: true, remote_name: 'origin')
+    raise "git tag #{tag} already exists!"
   else
-    UI.message("✅ git tag with version #{version_number} doesn't exist")
+    UI.message("✅ git tag #{tag} doesn't exist")
   end
 end
 
 def check_no_github_release_exists(version_number)
   found_release_number = get_github_release(url: "RevenueCat/#{PUBLIC_REPO_NAME}", version: version_number)
   raise "Release with version #{version_number} already exists!" unless found_release_number.nil?
+end
+
+desc "Test Git-sourced CocoaPods installation without trunk specifications"
+lane :test_cocoapods_installation do
+  require 'cocoapods'
+  sdk_root = File.expand_path('..', __dir__)
+  directory = File.join(sdk_root, 'Tests/InstallationTests/CocoapodsInstallation')
+  repository = sdk_folder_repository
+  expected_source = { git: repository.fetch(:url), commit: repository.fetch(:commit) }
+
+  Dir.chdir(directory) do
+    # This fixture normally locks local pods; resolve the exact Git commit afresh.
+    FileUtils.rm_f('Podfile.lock')
+    sh('env', "RC_COCOAPODS_GIT_URL=#{expected_source[:git]}",
+       "RC_COCOAPODS_GIT_COMMIT=#{expected_source[:commit]}", 'bundle', 'exec', 'pod', 'install')
+
+    lockfile = Pod::Lockfile.from_file(Pathname('Podfile.lock'))
+    sources = lockfile.to_hash.fetch('EXTERNAL SOURCES')
+    %w[RevenueCat RevenueCatUI].each do |name|
+      UI.user_error!("#{name} must come from the SDK snapshot at HEAD") unless sources.fetch(name) == expected_source
+      expected_version = Pod::Specification.from_file(File.join(sdk_root, "#{name}.podspec")).version
+      UI.user_error!("#{name} does not match the checkout's podspec") unless lockfile.version(name) == expected_version
+    end
+
+    scan(
+      workspace: File.join(directory, 'CocoapodsInstallation.xcworkspace'),
+      scheme: 'GitCocoapodsIntegration',
+      destination: ENV['COCOAPODS_TEST_DESTINATION'],
+      derived_data_path: File.join(directory, 'build'),
+      output_directory: File.join(directory, 'fastlane/test_output'),
+      xcargs: 'CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0'
+    )
+  end
 end
 
 lane :check_pods do

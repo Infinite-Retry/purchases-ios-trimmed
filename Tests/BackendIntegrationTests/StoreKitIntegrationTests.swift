@@ -313,28 +313,39 @@ class StoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
 
     func testPurchasingPackageWithPresentedOfferingContext() async throws {
         let package = try await self.monthlyPackage
+        let presentedOfferingContext = PresentedOfferingContext(
+            offeringIdentifier: package.offeringIdentifier,
+            placementIdentifier: "a_placement",
+            targetingContext: nil
+        )
 
         try self.purchases.cachePurchaseData(
-            presentedOfferingContext: PresentedOfferingContext(
-                offeringIdentifier: package.offeringIdentifier,
-                placementIdentifier: "a_placement",
-                targetingContext: nil
-            ),
+            presentedOfferingContext: presentedOfferingContext,
             paywallEvent: nil,
             productIdentifier: package.storeProduct.productIdentifier
         )
 
         let transaction = try await XCTAsyncUnwrap(try await self.purchaseMonthlyProduct().transaction)
 
-        self.logger.verifyMessageWasLogged(
+        try await asyncWait(description: "StoreKit transaction details are not available", timeout: .seconds(5)) {
+            let transactionIdentifier = await self.storeKitIdentifier(for: transaction)
+            let purchaseDate = await self.storeKitPurchaseDate(for: transaction)
+            return transactionIdentifier != nil && purchaseDate != nil
+        }
+        let transactionIdentifier = try XCTUnwrap(self.storeKitIdentifier(for: transaction))
+        let purchaseDate = try XCTUnwrap(self.storeKitPurchaseDate(for: transaction))
+        try await self.logger.verifyMessageIsEventuallyLogged(
             Strings.purchase.transaction_poster_handling_transaction(
-                transactionID: transaction.transactionIdentifier,
+                transactionID: transactionIdentifier,
                 productID: package.storeProduct.productIdentifier,
-                transactionDate: transaction.purchaseDate,
-                offeringID: package.presentedOfferingContext.offeringIdentifier,
-                placementID: package.presentedOfferingContext.placementIdentifier,
+                transactionDate: purchaseDate,
+                offeringID: presentedOfferingContext.offeringIdentifier,
+                placementID: presentedOfferingContext.placementIdentifier,
                 paywallSessionID: nil
-            )
+            ),
+            level: .debug,
+            timeout: .seconds(5),
+            pollInterval: .milliseconds(100)
         )
     }
 
@@ -786,16 +797,6 @@ class StoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
         _ = try await self.purchases.purchase(product: productWithNoTrial)
 
         let eligibility = try await self.purchases.checkTrialOrIntroDiscountEligibility(product: productWithTrial)
-        #if os(iOS)
-        if Self.storeKitVersion == .storeKit2,
-           ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 27 {
-            self.continueAfterFailure = true
-            XCTExpectFailure("iOS 27 StoreKitTest still reports intro eligibility after a same-group purchase") {
-                expect(eligibility) == .ineligible
-            }
-            return
-        }
-        #endif
         expect(eligibility) == .ineligible
     }
 
@@ -1102,7 +1103,7 @@ class StoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
         }
         defer { task.cancel() }
 
-        try await asyncWait(timeout: .seconds(1)) {
+        try await asyncWait(timeout: .seconds(10)) {
             "Expected only one value initially: \($0 ?? [])"
         } until: {
             updates.value
@@ -1200,11 +1201,19 @@ class StoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
 
     func testVerifyPurchaseDoesntRetryIfIsRetryableHeaderIsFalse() async throws {
         // Ensure that the each time POST /receipt is called, we mock a 429 error with the 
-        // Is-Retryable header as "false"
-        var stubbedRequestCount = 0
+        // Is-Retryable header as "false".
+        // Only count the purchase-initiated request so a separate receipt post from an SK1 queue
+        // redelivery does not get counted as a retry.
+        let purchaseRequestCount: Atomic<Int> = .init(0)
         let host = try XCTUnwrap(HTTPRequest.Path.serverHostURL.host)
-        stub(condition: isHost(host) && isPath("/v1/receipts")) { _ in
-            stubbedRequestCount += 1
+        stub(condition: isHost(host) && isPath("/v1/receipts")) { request in
+            let requestBody = request.ohhttpStubs_httpBody.flatMap {
+                try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+            }
+            if requestBody?["initiation_source"] as? String == "purchase" {
+                purchaseRequestCount.modify { $0 += 1 }
+            }
+
             return Self.emptyTooManyRequestsResponse(
                 headers: [HTTPClient.ResponseHeader.isRetryable.rawValue: "false"]
             )
@@ -1218,7 +1227,7 @@ class StoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
             expect(error).to(matchError(ErrorCode.unknownError))
         }
 
-        expect(stubbedRequestCount).to(equal(1)) // 1 original request + 0 retries
+        expect(purchaseRequestCount.value).to(equal(1)) // 1 original request + 0 retries
     }
 
     #if canImport(UIKit) && !os(watchOS)

@@ -97,6 +97,33 @@ class HTTPClient {
                                     completionHandler: completionHandler))
     }
 
+    /// Refreshes the tokens of `appUserID` without waiting for a "401 Unauthorized" response.
+    ///
+    /// - Parameter completion: invoked once no refresh is in flight anymore, whether or not the tokens
+    ///   were actually refreshed.
+    func refreshTokens(for appUserID: String, completion: @escaping () -> Void) {
+        // registering the refresh and queueing its request happen in one step. otherwise a request that
+        // gets a 401 in between would pause this client before the refresh that resumes it is queued.
+        let (action, requestToStart): (TokenManager.TokenRefreshAction, Request?) = self.state.modify {
+            let action = self.tokenManager.tokenRefreshRequest(forUser: appUserID, completion: completion)
+            guard case .refresh(let refreshRequest) = action else { return (action, nil) }
+
+            // the token manager is holding on to `completion`, and invokes it when it handles the response
+            let request = self.tokenRefreshClientRequest(for: refreshRequest)
+
+            let requestEnqueued = self.enqueue(request, in: &$0)
+            return (action, requestEnqueued ? nil : request)
+        }
+
+        if case .noAction = action {
+            completion()
+        }
+
+        if let requestToStart {
+            self.start(request: requestToStart)
+        }
+    }
+
     func clearCaches() {
         self.eTagManager.clearCaches()
     }
@@ -200,6 +227,7 @@ extension HTTPClient {
         case headerParametersForSignature = "X-Headers-Hash"
         case sandbox = "X-Is-Sandbox"
         case retryCount = "X-Retry-Count"
+        case dpop = "DPoP"
 
     }
 
@@ -387,25 +415,28 @@ private extension HTTPClient {
 
     func perform(request: Request) {
         if !request.retried {
-            let requestEnqueued: Bool = self.state.modify {
-                if $0.currentSerialRequest != nil {
-
-                    $0.queuedRequests.append(request)
-                    return true
-                } else if $0.paused == true {
-
-                    $0.queuedRequests.append(request)
-                    return true
-                } else {
-                    $0.currentSerialRequest = request
-                    return false
-                }
-            }
+            let requestEnqueued: Bool = self.state.modify { self.enqueue(request, in: &$0) }
 
             guard !requestEnqueued else { return }
         }
 
         self.start(request: request)
+    }
+
+    /// Makes `request` the current serial request, or queues it if this client is busy or paused.
+    ///
+    /// - Returns: whether the request was queued. If it wasn't, the caller has to start it.
+    func enqueue(_ request: Request, in state: inout State) -> Bool {
+        if state.currentSerialRequest != nil {
+            state.queuedRequests.append(request)
+            return true
+        } else if state.paused == true {
+            state.queuedRequests.append(request)
+            return true
+        } else {
+            state.currentSerialRequest = request
+            return false
+        }
     }
 
     /// - Returns: `nil` if the request must be retried
@@ -665,6 +696,9 @@ private extension HTTPClient {
 
             Logger.error(error.description)
             request.completionHandler?(.failure(error))
+
+            // like `finish(...)`, unblock the serial pipeline, or every later request stays queued
+            self.beginNextRequest()
             return
         }
 
@@ -745,7 +779,12 @@ private extension HTTPClient {
         }
         var urlRequest = URLRequest(url: requestURL)
         urlRequest.httpMethod = request.method.httpMethod
-        urlRequest.allHTTPHeaderFields = self.headers(for: request, urlRequest: urlRequest)
+        do {
+            urlRequest.allHTTPHeaderFields = try self.headers(for: request, urlRequest: urlRequest, url: requestURL)
+        } catch {
+            Logger.error(Strings.authentication.dpopProofCreationFailed(error))
+            return nil
+        }
 
         do {
             urlRequest.httpBody = try request.httpRequest.requestBody?.jsonEncodedData
@@ -757,7 +796,7 @@ private extension HTTPClient {
         return urlRequest
     }
 
-    private func headers(for request: Request, urlRequest: URLRequest) -> HTTPClient.RequestHeaders {
+    private func headers(for request: Request, urlRequest: URLRequest, url: URL) throws -> HTTPClient.RequestHeaders {
         var headers = request.headers
         if request.httpRequest.path.shouldSendEtag {
             let eTagHeader = self.eTagManager.eTagHeader(
@@ -773,7 +812,7 @@ private extension HTTPClient {
             // because it's how the API key is sent up
             // if the TokenManager produces a new authorization header, it will override
             // any existing authorization header present
-            let authorization = self.tokenManager.authorizationHeaders(for: request)
+            let authorization = try self.tokenManager.authorizationHeaders(for: request, url: url)
             headers = headers.merging(authorization)
         }
 
@@ -856,18 +895,11 @@ extension HTTPClient {
         case .noAction:
             return false
         case .refresh(let reauthRequest):
-            let clientRequest = Request(httpRequest: reauthRequest,
-                                        authHeaders: self.authHeaders,
-                                        defaultHeaders: self.defaultHeaders,
-                                        verificationMode: self.systemInfo.responseVerificationMode,
-                                        preferIAMPath: self.tokenManager.enabled,
-                                        internalSettings: self.systemInfo.dangerousSettings.internalSettings,
-                                        completionHandler: { (result: VerifiedHTTPResponse<TokenResponse>.Result) in
-                let wasSuccessful = self.tokenManager.handleTokenRefreshResponse(result)
+            let clientRequest = self.tokenRefreshClientRequest(for: reauthRequest) { wasSuccessful in
                 self.reauthorizationDidComplete(wasSuccessful: wasSuccessful,
                                                 originalRequest: request,
                                                 originalResult: originalResult)
-            })
+            }
 
             self.state.modify {
                 $0.queuedRequests.insert(clientRequest, at: 0)
@@ -875,11 +907,31 @@ extension HTTPClient {
             return true
         case .waitingForOtherRequest:
             self.state.modify {
-                $0.paused = true
+                // a refresh started by `refreshTokens(for:completion:)` may be queued on this very client.
+                // pausing would then keep it from ever starting, and nothing else would resume the queue.
+                $0.paused = !$0.queuedRequests.contains { $0.httpRequest.path == .tokenRefresh }
             }
             // return true to indicate that the request *will* be retried
             return true
         }
+    }
+
+    /// Wraps a token refresh `HTTPRequest` into a request that hands its response to the `TokenManager`.
+    ///
+    /// - Parameter completion: invoked after the `TokenManager` handled the response, with whether
+    ///   it got new tokens.
+    private func tokenRefreshClientRequest(for refreshRequest: HTTPRequest,
+                                           completion: ((Bool) -> Void)? = nil) -> Request {
+        return Request(httpRequest: refreshRequest,
+                       authHeaders: self.authHeaders,
+                       defaultHeaders: self.defaultHeaders,
+                       verificationMode: self.systemInfo.responseVerificationMode,
+                       preferIAMPath: self.tokenManager.enabled,
+                       internalSettings: self.systemInfo.dangerousSettings.internalSettings,
+                       completionHandler: { (result: VerifiedHTTPResponse<TokenResponse>.Result) in
+            let wasSuccessful = self.tokenManager.handleTokenRefreshResponse(result)
+            completion?(wasSuccessful)
+        })
     }
 
     private func reauthorizationDidComplete(wasSuccessful: Bool,

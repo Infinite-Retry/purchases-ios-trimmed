@@ -11,8 +11,14 @@
 //
 //  Created by Nacho Soto on 10/10/22.
 
-@_spi(Internal) @testable import RevenueCat
+@_spi(Internal) @_spi(Experimental) @testable import RevenueCat
 import StoreKit
+
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 final class MockPurchases {
 

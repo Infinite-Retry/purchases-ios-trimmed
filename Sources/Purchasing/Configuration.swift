@@ -39,9 +39,6 @@ import Foundation
  */
 @objc(RCConfiguration) public final class Configuration: NSObject {
 
-    static let storeKitRequestTimeoutDefault: TimeInterval = 30
-    static let networkTimeoutDefault: TimeInterval = 60
-
     /// `UserDefaults` is included and compared by reference identity (the default `NSObject`
     /// equality). This dedups the common case (both `nil`, both `.standard`, or the same cached
     /// suite) while still rebuilding the SDK if a different `UserDefaults` instance is provided.
@@ -166,7 +163,7 @@ import Foundation
         private(set) var diagnosticsEnabled: Bool = false
         private(set) var iamEnabled: Bool = false
         private(set) var keychainAccessGroup: String?
-        private(set) var introEligibilityWarmupPriority: TaskPriority = .background
+        private(set) var introEligibilityWarmupPriority = Configuration.introEligibilityWarmupPriorityDefault
         private(set) var useExternalPurchaseCustomLinks: Bool = false
         private(set) var enableExternalPurchasesInSimulator: Bool = true
 
@@ -346,9 +343,9 @@ import Foundation
 
         /// Sets the initial task priority for automatic introductory-offer eligibility warm-up.
         ///
-        /// Defaults to `.background`. Apps that present a paywall immediately after configuration can
-        /// choose a higher initial priority for this work. This is a scheduling preference and does
-        /// not guarantee a particular response time from StoreKit.
+        /// Defaults to `.userInitiated`, so a paywall presented right after configuration doesn't wait
+        /// behind other background work. This is a scheduling preference and does not guarantee a
+        /// particular response time from StoreKit.
         ///
         /// This setting only affects eligibility warm-up. Asset and font warm-ups remain at `.background`.
         @discardableResult
@@ -459,6 +456,10 @@ import Foundation
 // MARK: - Public Keys
 
 extension Configuration {
+
+    static let storeKitRequestTimeoutDefault: TimeInterval = 30
+    static let networkTimeoutDefault: TimeInterval = 60
+    static let introEligibilityWarmupPriorityDefault: TaskPriority = .userInitiated
 
     /// Defines how strict ``EntitlementInfo`` verification ought to be.
     ///

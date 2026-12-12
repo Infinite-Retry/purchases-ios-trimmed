@@ -1,21 +1,19 @@
 ## RevenueCat SDK
 ### 🐞 Bugfixes
-* fix(paywalls): explicitly omit absent Flow event fields via Takeichi Kanzaki Cabrera (@tkanzakic)
-### 📦 Dependency Updates
-* [RENOVATE] Update dependency revenuecat to v4.15.0 via RevenueCat Git Bot (@RCGitBot)
+* fix(checkpoints): enforce scheduled rule windows on iOS via Takeichi Kanzaki Cabrera (@tkanzakic)
+### Storekit 2
+#### ✨ New Features
+* feat(storekit): present apple-hosted multiseat invitation sheet with appkit via Will Taylor (@fire-at-will)
 
 ## RevenueCatUI SDK
 ### ✨ New Features
-* feat(paywalls): include Flow names in paywall callbacks via Takeichi Kanzaki Cabrera (@tkanzakic)
-* feat(paywalls): add internal Flow event delivery via Álvaro Brey (@AlvaroBrey)
+* feat(checkpoints): add app session started standard checkpoint via Takeichi Kanzaki Cabrera (@tkanzakic)
+* feat(checkpoints): add app foregrounded standard checkpoint via Takeichi Kanzaki Cabrera (@tkanzakic)
+### 🐞 Bugfixes
+* fix: revalidate the foreground checkpoint scene before presenting via Takeichi Kanzaki Cabrera (@tkanzakic)
 ### Paywallsv2
 #### 🐞 Bugfixes
-* fix(paywalls): respect the available height for fill carousels via Cesar de la Vega (@vegaro)
+* fix(paywalls): Footer background and horizontal safe area via Jacob Rakidzich (@JZDesign)
 
 ### 🔄 Other Changes
-* test(paywalls): stabilize video background render assertion via Rick (@rickvdl)
-* chore: document iOS paywall and workflow checks via Facundo Menzella (@facumenzella)
-* test(paywalls): verify Flow paywall callbacks end to end via Takeichi Kanzaki Cabrera (@tkanzakic)
-* feat(paywalls): expose Flow event callbacks via Takeichi Kanzaki Cabrera (@tkanzakic)
-* docs: rewrite the README via Aloysius Paredes (@aloysius-rc)
-* other: add workflow navigation trace runner via Facundo Menzella (@facumenzella)
+* refactor(paywalls): give stack layout and decoration concrete types via Jacob Rakidzich (@JZDesign)

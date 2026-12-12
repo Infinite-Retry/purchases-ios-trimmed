@@ -48,6 +48,7 @@ class TestStoreProductTests: TestCase {
 
         expect(product.toStoreProduct().id) == "\(productIdentifier):monthly"
     }
+
 }
 
 private extension TestStoreProductTests {

@@ -14,6 +14,26 @@ import SwiftUI
 
 #if !os(tvOS)
 
+#if RC_CPU_MEASUREMENT
+@MainActor
+private enum WorkflowNavigationCPU {
+    static var start: (destination: String, ns: UInt64)?
+
+    static func begin(destination: String) {
+        precondition(Thread.isMainThread && self.start == nil)
+        self.start = (destination, clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID))
+    }
+
+    static func end(destination: String?) {
+        guard let start = self.start, start.destination == destination else { return }
+        precondition(Thread.isMainThread)
+        let elapsed = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start.ns
+        self.start = nil
+        FileHandle.standardOutput.write(Data("WORKFLOW_CPU_NS \(start.destination) \(elapsed)\n".utf8))
+    }
+}
+#endif
+
 struct WorkflowPageTransitionState<Page> {
 
     enum Direction {
@@ -291,7 +311,10 @@ struct WorkflowPaywallView: View {
         }
 
         lazy var triggerAction: (String) -> Bool = { [weak self] componentId in
-            return self?.view?.handleTriggeredNavigation(componentId: componentId) ?? false
+            guard let view = self?.view else { return false }
+            return view.handleTriggeredNavigation(componentId: componentId) { [weak self] in
+                _ = self?.triggerAction(componentId)
+            }
         }
 
         lazy var navigateBack: () -> Void = { [weak self] in
@@ -346,6 +369,7 @@ struct WorkflowPaywallView: View {
 
     @Environment(\.nativePaywallCloseCoordinator) private var nativeButtonCoordinator
 
+    private let customVariables: [String: CustomVariableValue]
     @StateObject private var navigator: WorkflowNavigator
     /// One paywall state store per workflow presentation: all screens read and write the same
     /// store, so values survive screen navigation and reset only when the presentation ends
@@ -381,6 +405,7 @@ struct WorkflowPaywallView: View {
 
     init(
         context: WorkflowContext,
+        customVariables: [String: CustomVariableValue] = [:],
         purchaseHandler: PurchaseHandler,
         introEligibilityChecker: TrialOrIntroEligibilityChecker,
         showZeroDecimalPlacePrices: Bool,
@@ -405,8 +430,11 @@ struct WorkflowPaywallView: View {
                 && context.workflow.initialBranch == nil
                 && context.workflow.steps[context.workflow.initialStepId]?.gating?.isEnforced == true
         )
+        self.customVariables = customVariables
         self._navigator = .init(wrappedValue: WorkflowNavigator(
             workflow: context.workflow,
+            entryCheckpointIdentifier: context.entryCheckpointIdentifier,
+            customVariables: customVariables,
             resolveBranch: purchaseHandler.resolveBranch
         ))
         self._stateStore = .init(
@@ -577,14 +605,18 @@ struct WorkflowPaywallView: View {
         .onDisappear {
             pageActions.view = nil
             self.presentationLifecycle.hide()
+            self.navigator.cancelDeferredBranchTrigger()
             self.checkpointGateController?.cancelEntry()
             self.nativeButtonCoordinator?.activatePage(nil)
-            self.presentationBridge.workflowDidDisappear()
             self.trackCurrentWorkflowLeft()
+            self.presentationBridge.workflowDidDisappear()
         }
         .onChangeOf(self.presentationBridge.hasPendingBackNavigationRequest) { isPending in
             guard isPending else { return }
             self.handlePendingBackNavigationRequest()
+        }
+        .onChangeOf(self.customVariables) { variables in
+            self.navigator.updateCustomVariables(variables)
         }
         .onChangeOf(self.navigator.currentStepId) { _ in
             self.syncExitOfferBinding()
@@ -792,6 +824,7 @@ struct WorkflowPaywallView: View {
     private func closeWorkflow() {
         guard self.presentationLifecycle != .ended else { return }
         self.presentationLifecycle = .ended
+        self.navigator.cancelDeferredBranchTrigger()
         self.checkpointGateController?.cancelPendingWork()
         self.onDismiss()
     }
@@ -801,6 +834,7 @@ struct WorkflowPaywallView: View {
             return
         }
 
+        self.navigator.cancelDeferredBranchTrigger()
         self.checkpointGateController?.cancelEntry()
         let hasUnresolvedGate = self.checkpointGateController?.hasUnresolvedGate ?? false
         switch Self.dismissalAction(
@@ -866,7 +900,8 @@ struct WorkflowPaywallView: View {
         guard self.presentationLifecycle != .ended, !self.hasCompletedWorkflowInSession else { return }
         self.presentationLifecycle = .active
         pageActions.view = self
-        self.presentationBridge.workflowDidAppear(onCompletion: self.completeAndDismiss)
+        self.presentationBridge.workflowDidAppear(onCompletion: self.completeAndDismiss,
+                                                  onDismissal: self.trackCurrentWorkflowLeft)
         switch self.presentationState {
         case .displayingError(_, .endFlow):
             self.exitOfferOfferingBinding.wrappedValue = nil
@@ -927,9 +962,8 @@ struct WorkflowPaywallView: View {
     // Emission state and gating (trace id, fire-once, "only if a page rendered") live in
     // `WorkflowStepEventCoordinator`, unit tested in `WorkflowStepEventCoordinatorTests`. The view only
     // forwards its lifecycle/navigation signals to the coordinator: initial step on `onAppear`, forward/back
-    // in the navigation handlers, and terminal completion on `onDisappear` (the single dismissal signal that
-    // catches close, post-purchase auto-dismiss, swipe-to-dismiss, and programmatic parent dismiss). The
-    // binding of those four hooks to the coordinator is verified manually in PaywallsTester.
+    // in the navigation handlers, and terminal completion on `onDisappear`. UIKit can also signal
+    // dismissal through the presentation bridge before notifying its delegate.
 
     static func exitOfferContext(
         for context: WorkflowContext,
@@ -1013,25 +1047,33 @@ struct WorkflowPaywallView: View {
         return .navigateBack
     }
 
-    func handleTriggeredNavigation(componentId: String) -> Bool {
+    func handleTriggeredNavigation(componentId: String, retryAfterRefresh: (() -> Void)? = nil) -> Bool {
         guard !self.transitionState.isTransitioning else {
             return false
         }
 
+        let fromStep = self.navigator.currentStep
+        let canNavigate = self.presentationLifecycle == .active
+            && self.checkpointGateController?.entryTask == nil
+            && !(fromStep.map { self.checkpointGateController?.blocksForwardNavigation(step: $0) == true } ?? false)
+        if canNavigate, let retryAfterRefresh,
+           self.navigator.deferBranchTriggerIfRefreshing(componentId: componentId, perform: retryAfterRefresh) {
+            return true
+        }
+
         // Resolve and validate the destination before mutating the navigator. A malformed reached
         // step is a configuration error, not a transition to an empty workflow page.
-        let fromStep = self.navigator.currentStep
         guard let destination = self.navigator.triggerActionDestination(componentId: componentId) else {
             return false
         }
 
         // Consume workflow triggers while a read is pending, leaving ordinary back actions available.
-        guard self.presentationLifecycle == .active,
-              self.checkpointGateController?.entryTask == nil else { return true }
-        if let fromStep, self.checkpointGateController?.blocksForwardNavigation(step: fromStep) == true {
-            return true
-        }
+        guard canNavigate else { return true }
+        self.navigator.cancelDeferredBranchTrigger()
 
+        #if RC_CPU_MEASUREMENT
+        WorkflowNavigationCPU.begin(destination: destination.step.id)
+        #endif
         self.enterThroughGate(step: destination.step) {
             self.navigateForward(to: destination, from: fromStep)
         }
@@ -1121,6 +1163,9 @@ struct WorkflowPaywallView: View {
         }
 
         self.transitionState.completeTransition()
+        #if RC_CPU_MEASUREMENT
+        WorkflowNavigationCPU.end(destination: self.transitionState.currentPage?.stepId)
+        #endif
         self.activeTransitionID = nil
         self.handlePendingBackNavigationRequest()
     }

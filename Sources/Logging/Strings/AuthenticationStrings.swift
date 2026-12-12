@@ -16,6 +16,14 @@ import Foundation
 enum AuthenticationStrings {
 
     case failedModification(_ key: String, _ error: any Error)
+    case dpopKeyReadFailed(_ error: any Error)
+    case dpopKeyRestoreFailed(_ error: any Error)
+    case dpopSecureEnclaveKeyCreationFailed(_ error: any Error)
+    case dpopProofCreationFailed(_ error: any Error)
+    case dpopTokensBoundToAnotherKey
+    case dpopIDTokenBoundToAnotherKey
+    case logInWithoutLinkAfterFailedRefresh
+    case logInWithoutLinkAfterRejection
 }
 
 extension AuthenticationStrings: LogMessage {
@@ -24,6 +32,23 @@ extension AuthenticationStrings: LogMessage {
         switch self {
         case .failedModification(let key, let error):
             return "Failed to modify item \(key): \(error)"
+        case .dpopKeyReadFailed(let error):
+            return "Failed to read DPoP key: \(error)"
+        case .dpopKeyRestoreFailed(let error):
+            return "Stored DPoP key is unusable and will be replaced: \(error)"
+        case .dpopSecureEnclaveKeyCreationFailed(let error):
+            return "Failed to create DPoP key in the Secure Enclave; using a software key instead: \(error)"
+        case .dpopProofCreationFailed(let error):
+            return "Failed to create DPoP proof: \(error)"
+        case .dpopTokensBoundToAnotherKey:
+            return "IAM tokens are bound to a DPoP key this device no longer has. Discarding them."
+        case .dpopIDTokenBoundToAnotherKey:
+            return "The stored ID token is bound to a DPoP key this device no longer has. " +
+                "Logging in without linking it."
+        case .logInWithoutLinkAfterFailedRefresh:
+            return "Couldn't refresh the previous user's ID token. Logging in without linking to that user."
+        case .logInWithoutLinkAfterRejection:
+            return "The backend rejected the previous user's ID token. Logging in again without linking to that user."
         }
     }
 

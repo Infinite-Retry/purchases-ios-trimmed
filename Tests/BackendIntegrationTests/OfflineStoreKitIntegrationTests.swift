@@ -149,6 +149,11 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
         self.setLongestTestSessionTimeRate(self.testSession)
         try await self.purchaseMonthlyOffering()
 
+        // StoreKit 1 can trigger another receipt post after the purchase callback returns.
+        // Drain it while online so the offline request below cannot join that operation.
+        try self.purchases.invalidateCustomerInfoCache()
+        await self.waitForPendingCustomerInfoRequests()
+
         try self.purchases.invalidateCustomerInfoCache()
         self.serverDown()
 
@@ -180,6 +185,21 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
         let purchase = try await self.purchaseMonthlyProduct(allowOfflineEntitlements: true)
         let transaction = try XCTUnwrap(purchase.transaction)
 
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { unfinishedTransactions in
+                let expectedIdentifier = await self.storeKitIdentifier(for: transaction)
+                guard let expectedIdentifier else { return false }
+
+                return unfinishedTransactions.contains { result in
+                    guard case let .verified(pending) = result else { return false }
+
+                    return String(pending.id) == expectedIdentifier &&
+                        pending.productID == transaction.productIdentifier
+                }
+            },
+            description: "Purchased transaction is not available for recovery"
+        )
+        let transactionIdentifier = try XCTUnwrap(self.storeKitIdentifier(for: transaction))
         self.verifySpecificTransactionWasNotFinished(transaction)
 
         // 2. "Re-open" the app after the server is back
@@ -198,6 +218,14 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
 
         // 4. Ensure transaction is eventually finished
         try await self.verifyTransactionWasFinished(transaction, count: nil)
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { unfinishedTransactions in
+                !unfinishedTransactions.contains {
+                    String($0.underlyingTransaction.id) == transactionIdentifier
+                }
+            },
+            description: "Recovered transaction is still unfinished"
+        )
 
         // 5. Restart app again
         try self.purchases.invalidateCustomerInfoCache()
@@ -228,13 +256,32 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
         self.serverDown()
         try await self.purchaseMonthlyProduct(allowOfflineEntitlements: true)
 
+        // StoreKit 1 can deliver the purchased transaction more than once. Wait until every delivery
+        // has produced its offline result, otherwise a pending one completes the purchase below.
+        let logger = try XCTUnwrap(self.logger)
+        try await asyncWait(
+            description: "Transactions from the first purchase are still being processed",
+            timeout: .seconds(10)
+        ) {
+            await MainActor.run {
+                let messages = logger.messages.map(\.message)
+                let handled = messages.filter { $0.contains("TransactionPoster: handling transaction") }.count
+                let finished = messages.filter {
+                    $0.contains(Strings.customerInfo.not_caching_offline_customer_info.description)
+                }.count
+
+                return finished >= handled
+            }
+        }
+
         // 2. Purchase again when the server is back up
         // (maybe the app failed the first time?)
         self.allServersUp()
         try await self.purchaseMonthlyProduct()
 
-        // 3. `CustomerInfo` should contain the purchase
-        let info = try await self.purchases.customerInfo()
+        // 3. `CustomerInfo` from the server should contain the purchase
+        let info = try await self.purchases.customerInfo(fetchPolicy: .fetchCurrent)
+        self.verifyCustomerInfoWasNotComputedOffline(customerInfo: info)
         try await self.verifyEntitlementWentThrough(info)
         expect(info.activeSubscriptions).to(haveCount(1))
     }
@@ -285,6 +332,10 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
 
         // 1. Online purchase: posted to the backend and finished.
         try await self.purchaseMonthlyProduct()
+
+        // Wait until the transaction no longer appears unfinished before using that state to
+        // determine which purchases are synced.
+        try await self.waitUntilNoUnfinishedTransactions()
 
         // 2. Offline purchase: the transaction stays unfinished and CustomerInfo is computed on device.
         self.serverDown()
@@ -354,15 +405,16 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
             productIdentifier: await self.monthlyPackage.storeProduct.productIdentifier
         )
 
-        try await self.waitUntilUnfinishedTransactions { $0 >= 2 }
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { unfinishedTransactions in
+                let allTransactions = await MainActor.run { self.testSession.allTransactions() }
+                guard allTransactions.count == 2 else { return false }
 
-        let allTransactions = self.testSession.allTransactions()
-        expect(allTransactions.count) == 2 // Purchase + renewal
-
-        let expectedTransactionIDs = Set(allTransactions.map { String($0.identifier) })
-        let unfinishedTransactions = await StoreKit.Transaction.unfinished.extractValues()
-        let unfinishedTransactionIDs = Set(unfinishedTransactions.map { String($0.underlyingTransaction.id) })
-        expect(unfinishedTransactionIDs) == expectedTransactionIDs
+                let expected = Set(allTransactions.map { String($0.identifier) })
+                let unfinished = Set(unfinishedTransactions.map { String($0.underlyingTransaction.id) })
+                return unfinished == expected
+            }
+        )
 
         self.logger.clearMessages()
         self.allServersUp()
@@ -382,13 +434,17 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
 
         // 1 POST receipt for the original transaction
         let regex = "Enqueing network operation 'PostReceiptDataOperation' with cache key: .*-\(transactionId)'"
-        self.logger.verifyMessageWasLogged(regexPattern: regex,
-                                           level: .verbose)
+        // The original transaction can be posted after the renewal, so it can still be in flight
+        // once `Transaction.unfinished` is empty.
+        try await self.logger.verifyMessageIsEventuallyLogged(regexPattern: regex,
+                                                              level: .verbose,
+                                                              timeout: .seconds(15))
 
         // 1 POST receipt for the renewal (regex: the cache key does not end with the original transactionId)
         let regex2 = "Enqueing network operation 'PostReceiptDataOperation' with cache key: (?!.*-\(transactionId)'$).*"
-        self.logger.verifyMessageWasLogged(regexPattern: regex2,
-                                           level: .verbose)
+        try await self.logger.verifyMessageIsEventuallyLogged(regexPattern: regex2,
+                                                              level: .verbose,
+                                                              timeout: .seconds(15))
     }
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
@@ -489,6 +545,8 @@ class OfflineStoreKit1IntegrationTests: BaseOfflineStoreKitIntegrationTests {
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     func testPurchasingConsumableInvalidatesOfflineMode() async throws {
+        try AvailabilityChecks.unfinishedTransactionsWithSKTestWorkOrSkipTest()
+
         self.serverDown()
 
         do {

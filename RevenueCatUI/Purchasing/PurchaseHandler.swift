@@ -30,6 +30,8 @@ private struct TerminalOfferingWorkflowError: Error {}
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 final class PurchaseHandler: ObservableObject {
 
+    typealias ResolveBranch = @Sendable (WorkflowBranch, String?, [String: CheckpointValue]) async -> WorkflowStepID
+
     enum ActionType {
 
         /// This is a pre-purchase or redeem code step where consuming applications can perform work
@@ -49,9 +51,11 @@ final class PurchaseHandler: ObservableObject {
     private let purchases: PaywallPurchasesType
     private let customerCenterPreviewContext: (@Sendable () -> (appUserID: String, isSandbox: Bool))?
     private let customerCenterPreviewURLHandler: (@Sendable (URL) async throws -> Void)?
-    let resolveBranch: @Sendable (WorkflowBranch) async -> WorkflowStepID
+    let resolveBranch: ResolveBranch
     private let paywallEventTracker: PaywallEventTracker
     private var flowEventNotifier = FlowEventNotifier()
+    @MainActor
+    var checkpointFlowEventHandler: (@MainActor (FlowEvent) -> Void)?
     private let keyWindowFocusResigner: KeyWindowFocusResigning
 
     #if (canImport(UIKit) && !os(watchOS)) || canImport(AppKit)
@@ -123,10 +127,6 @@ final class PurchaseHandler: ObservableObject {
     /// Whether a purchase or restore is currently in progress
     var actionInProgress: Bool {
         return actionTypeInProgress != nil
-    }
-
-    func customerInfo() async throws -> CustomerInfo {
-        return try await self.purchases.customerInfo()
     }
 
     var configuredStoreEnvironment: ConfiguredStoreEnvironment {
@@ -214,7 +214,11 @@ final class PurchaseHandler: ObservableObject {
     ) {
         self.init(isConfigured: true,
                   purchases: purchases,
-                  resolveBranch: { [purchases] branch in await purchases.resolveBranch(branch) },
+                  resolveBranch: { [purchases] branch, checkpoint, variables in
+                      await purchases.resolveBranch(
+                          branch, entryCheckpointIdentifier: checkpoint, customVariables: variables
+                      )
+                  },
                   performPurchase: performPurchase,
                   performRestore: performRestore,
                   performPurchaseWithContext: performPurchaseWithContext,
@@ -227,7 +231,9 @@ final class PurchaseHandler: ObservableObject {
     init(
         isConfigured: Bool = true,
         purchases: PaywallPurchasesType,
-        resolveBranch: @escaping @Sendable (WorkflowBranch) async -> WorkflowStepID = { $0.fallbackStepId },
+        resolveBranch: @escaping ResolveBranch = { branch, _, _ in
+            branch.fallbackStepId
+        },
         customerCenterPreviewContext: (@Sendable () -> (appUserID: String, isSandbox: Bool))? = nil,
         customerCenterPreviewURLHandler: (@Sendable (URL) async throws -> Void)? = nil,
         performPurchase: PerformPurchase? = nil,
@@ -350,30 +356,6 @@ final class PurchaseHandler: ObservableObject {
         cancellables.removeAll()
     }
 
-    /// Resets purchase state for a new paywall session.
-    ///
-    /// This is called when a paywall appears to ensure we track purchases for the current session only.
-    /// We reset `sessionPurchaseResult` (used for exit offer logic), `purchaseResult`
-    /// (used for `onPurchaseCompleted` preference), and `restoredCustomerInfo` (a successful restore is a
-    /// per-session completion signal) to avoid stale values triggering handlers. The handler is held as a
-    /// `@StateObject` by the presenting modifier and reused across present/dismiss cycles, so without this
-    /// a prior session's restore would leak into the next one.
-    @MainActor
-    func resetForNewSession() {
-        if let sessionID = self.activePaywallSessionID {
-            self.paywallEventTracker.discardSession(sessionID: sessionID)
-        }
-        self.sessionPurchaseResult = nil
-        self.consecutiveCancellationRequestID = nil
-        self.purchaseResult = nil
-        self.restoredCustomerInfo = nil
-        self.activePaywallSessionID = nil
-        #if os(iOS) && canImport(WebKit)
-        self.keptHostedCheckout = nil
-        self.hostedCheckoutResolutionToShow = nil
-        #endif
-    }
-
 }
 
 #if (canImport(UIKit) && !os(watchOS)) || canImport(AppKit)
@@ -396,6 +378,10 @@ extension PurchaseHandler {
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 extension PurchaseHandler {
 
+    func customerInfo() async throws -> CustomerInfo {
+        return try await self.purchases.customerInfo()
+    }
+
     var preferredLocaleOverride: Locale? {
         return purchases.preferredLocaleOverride.map(Locale.init)
     }
@@ -403,6 +389,30 @@ extension PurchaseHandler {
     /// The override as set, since `Locale(identifier:)` can drop BCP 47 extensions such as `-u-nu-arab`.
     var preferredLocaleOverrideIdentifier: String? {
         return purchases.preferredLocaleOverride
+    }
+
+    /// Resets purchase state for a new paywall session.
+    ///
+    /// This is called when a paywall appears to ensure we track purchases for the current session only.
+    /// We reset `sessionPurchaseResult` (used for exit offer logic), `purchaseResult`
+    /// (used for `onPurchaseCompleted` preference), and `restoredCustomerInfo` (a successful restore is a
+    /// per-session completion signal) to avoid stale values triggering handlers. The handler is held as a
+    /// `@StateObject` by the presenting modifier and reused across present/dismiss cycles, so without this
+    /// a prior session's restore would leak into the next one.
+    @MainActor
+    func resetForNewSession() {
+        if let sessionID = self.activePaywallSessionID {
+            self.paywallEventTracker.discardSession(sessionID: sessionID)
+        }
+        self.sessionPurchaseResult = nil
+        self.consecutiveCancellationRequestID = nil
+        self.purchaseResult = nil
+        self.restoredCustomerInfo = nil
+        self.activePaywallSessionID = nil
+        #if os(iOS) && canImport(WebKit)
+        self.keptHostedCheckout = nil
+        self.hostedCheckoutResolutionToShow = nil
+        #endif
     }
 
 }
@@ -1226,6 +1236,7 @@ extension PurchaseHandler {
         self.urlOpenedSubject.send(url)
     }
 
+    @MainActor
     func trackPaywallImpression(
         _ eventData: PaywallEvent.Data,
         flowEventNames: FlowEvent.PaywallNames? = nil
@@ -1234,7 +1245,8 @@ extension PurchaseHandler {
         self.paywallEventTracker.trackPaywallImpression(
             eventData,
             flowEventNotifier: self.flowEventNotifier,
-            flowEventNames: flowEventNames
+            flowEventNames: flowEventNames,
+            onAcceptedEvent: self.checkpointFlowEventHandler
         )
     }
 
@@ -1257,13 +1269,13 @@ extension PurchaseHandler {
 
     /// - Returns: whether the event was tracked
     @discardableResult
+    @MainActor
     func trackPaywallClose() -> Bool {
         guard let sessionID = self.activePaywallSessionID else {
             return false
         }
         // Keep `activePaywallSessionID` set after close so `trackExitOffer` can still resolve paywall data.
-        return self.paywallEventTracker.trackPaywallClose(sessionID: sessionID,
-                                                          flowEventNotifier: self.flowEventNotifier)
+        return self.trackPaywallClose(sessionID: sessionID)
     }
 
     /// Tracks a paywall close for a specific session, regardless of which session is currently active.
@@ -1272,9 +1284,13 @@ extension PurchaseHandler {
     /// `activePaywallSessionID` is intentionally left untouched so exit-offer resolution still works.
     /// - Returns: whether the event was tracked
     @discardableResult
+    @MainActor
     func trackPaywallClose(sessionID: PaywallEvent.SessionID) -> Bool {
-        return self.paywallEventTracker.trackPaywallClose(sessionID: sessionID,
-                                                          flowEventNotifier: self.flowEventNotifier)
+        return self.paywallEventTracker.trackPaywallClose(
+            sessionID: sessionID,
+            flowEventNotifier: self.flowEventNotifier,
+            onAcceptedEvent: self.checkpointFlowEventHandler
+        )
     }
 
     /// - Returns: whether the event was tracked
@@ -1300,8 +1316,11 @@ extension PurchaseHandler {
     }
 
     /// Tracks a workflow step lifecycle event. Dispatched on the same background path as paywall events.
+    @MainActor
     func track(_ event: WorkflowEvent) {
         self.paywallEventTracker.track(event, flowEventNotifier: self.flowEventNotifier)
+        // Report to the checkpoint before dismissal or a presentation error can end the invocation.
+        self.checkpointFlowEventHandler?(FlowEvent(event))
     }
 
     /// Tracks a purchase error event.
@@ -1697,7 +1716,7 @@ struct EventNotifier<Event: Sendable>: Sendable {
 
     func callAsFunction(_ event: Event) {
         guard let handler = self.handler else { return }
-        Task { @MainActor in
+        DispatchQueue.main.async {
             handler(event)
         }
     }

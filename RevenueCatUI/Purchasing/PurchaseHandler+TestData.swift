@@ -36,7 +36,9 @@ extension PurchaseHandler {
         performPurchaseWithContext: PerformPurchaseWithContext? = nil,
         preferredLocaleOverride: String? = nil,
         remoteConfigEnabled: Bool = false,
-        resolveBranch: @escaping @Sendable (WorkflowBranch) async -> WorkflowStepID = { $0.fallbackStepId },
+        resolveBranch: @escaping ResolveBranch = { branch, _, _ in
+            branch.fallbackStepId
+        },
         trackEvent: ((PaywallEvent) -> Void)? = nil,
         purchaseResultPublisher: AnyPublisher<PurchaseResultData, Never> = Just(
             (

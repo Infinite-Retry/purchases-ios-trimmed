@@ -44,6 +44,15 @@ struct PaywallViewConfiguration {
     var workflowContext: WorkflowContext?
     /// Set only for a checkpoint-launched workflow, which reports whether its gate lets the checkpoint pass.
     var checkpointGateController: CheckpointWorkflowGateController?
+
+    var entryCheckpointIdentifier: String? {
+        if let workflowContext = self.workflowContext { return workflowContext.entryCheckpointIdentifier }
+        switch self.content {
+        case .defaultOffering: return nil
+        case let .offering(offering): return offering.presentedOfferingContext?.checkpointIdentifier
+        case let .offeringIdentifier(_, context): return context?.checkpointIdentifier
+        }
+    }
     #endif
 
     init(
@@ -82,6 +91,7 @@ final class PaywallPresentationBridge: ObservableObject {
     @Published private(set) var hasPendingBackNavigationRequest = false
     private var offeringProvider: (id: UUID, read: @MainActor () -> Offering?)?
     private var workflowCompletionHandler: (@MainActor () -> Void)?
+    private var workflowDismissalHandler: (@MainActor () -> Void)?
 
     var hasActiveWorkflow: Bool { self.workflowCompletionHandler != nil }
 
@@ -100,8 +110,15 @@ final class PaywallPresentationBridge: ObservableObject {
         self.offeringProvider = nil
     }
 
-    func workflowDidAppear(onCompletion: @escaping @MainActor () -> Void) {
+    func workflowDidAppear(onCompletion: @escaping @MainActor () -> Void,
+                           onDismissal: @escaping @MainActor () -> Void) {
         self.workflowCompletionHandler = onCompletion
+        self.workflowDismissalHandler = onDismissal
+    }
+
+    @MainActor
+    func trackWorkflowDismissal() {
+        self.workflowDismissalHandler?()
     }
 
     @MainActor
@@ -114,6 +131,7 @@ final class PaywallPresentationBridge: ObservableObject {
 
     func workflowDidDisappear() {
         self.workflowCompletionHandler = nil
+        self.workflowDismissalHandler = nil
         self.hasPendingBackNavigationRequest = false
     }
 

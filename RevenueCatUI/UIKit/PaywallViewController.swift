@@ -179,6 +179,12 @@ public class PaywallViewController: UIViewController {
         return configuration.purchaseHandler
     }
 
+    @MainActor
+    var checkpointFlowEventHandler: (@MainActor (FlowEvent) -> Void)? {
+        get { self.purchaseHandler.checkpointFlowEventHandler }
+        set { self.purchaseHandler.checkpointFlowEventHandler = newValue }
+    }
+
     /// The offering on the currently rendered paywall, or nil while no offering is displayed.
     var displayedOffering: Offering? {
         return self.configuration.presentationBridge.displayedOffering
@@ -197,7 +203,7 @@ public class PaywallViewController: UIViewController {
     /// - Parameter offering: The `Offering` containing the desired paywall to display.
     /// `Offerings.current` will be used by default.
     /// - Parameter displayCloseButton: Set this to `true` to automatically include a close button.
-    /// - Parameter shouldBlockTouchEvents: Whether to interecept all touch events propagated through this VC
+    /// - Parameter shouldBlockTouchEvents: Whether to intercept all touch events propagated through this VC
     /// - Parameter dismissRequestedHandler: If this is not set, the paywall will close itself automatically
     /// after a successful purchase. Otherwise use this handler to handle dismissals of the paywall
     @objc
@@ -219,6 +225,7 @@ public class PaywallViewController: UIViewController {
     #if !os(tvOS)
     internal convenience init(
         checkpointOffering offering: Offering,
+        customVariables: [String: CustomVariableValue],
         displayCloseButton: Bool,
         workflowPresentationErrorHandler: WorkflowPresentationErrorHandler?
     ) {
@@ -233,14 +240,17 @@ public class PaywallViewController: UIViewController {
         )
 
         var configuration = self.configuration
+        self.customVariables = customVariables
         configuration.displaysPurchaseAndRestoreErrors = false
         configuration.workflowPresentationErrorHandler = workflowPresentationErrorHandler
+        // Assign custom variables first because this builds the hosting controller.
         self.configuration = configuration
     }
 
     /// Creates a paywall view controller from a pre-built workflow context.
     internal convenience init(
         workflowContext: WorkflowContext,
+        customVariables: [String: CustomVariableValue] = [:],
         fonts: PaywallFontProvider = DefaultPaywallFontProvider(),
         displayCloseButton: Bool = false,
         introEligibility: TrialOrIntroEligibilityChecker? = nil,
@@ -263,10 +273,12 @@ public class PaywallViewController: UIViewController {
         var configuration = self.configuration
         configuration.introEligibility = introEligibility
         configuration.purchaseHandler = purchaseHandler ?? configuration.purchaseHandler
+        self.customVariables = customVariables
         configuration.workflowContext = workflowContext
         configuration.displaysPurchaseAndRestoreErrors = false
         configuration.workflowPresentationErrorHandler = workflowPresentationErrorHandler
         configuration.checkpointGateController = checkpointGateController
+        // Assign custom variables first because this builds the hosting controller.
         self.configuration = configuration
     }
     #endif
@@ -280,7 +292,7 @@ public class PaywallViewController: UIViewController {
     /// has been configured with `.with(purchasesAreCompletedBy: .myApp)`.
     /// - Parameter performRestore: Closure to perform a restore action. Only used when `Purchases`
     /// has been configured with `.with(purchasesAreCompletedBy: .myApp)`.
-    /// - Parameter shouldBlockTouchEvents: Whether to interecept all touch events propagated through this VC.
+    /// - Parameter shouldBlockTouchEvents: Whether to intercept all touch events propagated through this VC.
     /// - Parameter dismissRequestedHandler: If this is not set, the paywall will close itself automatically
     /// after a successful purchase. Otherwise use this handler to handle dismissals of the paywall.
     @available(*, deprecated, message: "Use the initializer with performPurchaseWithContext instead.")
@@ -389,7 +401,7 @@ public class PaywallViewController: UIViewController {
     /// - Parameter offeringIdentifier: The identifier for the offering with paywall to display.
     /// - Parameter fonts: A ``PaywallFontProvider``.
     /// - Parameter displayCloseButton: Set this to `true` to automatically include a close button.
-    /// - Parameter shouldBlockTouchEvents: Whether to interecept all touch events propagated through this VC
+    /// - Parameter shouldBlockTouchEvents: Whether to intercept all touch events propagated through this VC
     /// - Parameter dismissRequestedHandler: If this is not set, the paywall will close itself automatically
     /// after a successful purchase. Otherwise use this handler to handle dismissals of the paywall
     @available(*, deprecated, message: "use init with Offering instead")
@@ -416,7 +428,7 @@ public class PaywallViewController: UIViewController {
     /// - Parameter presentedOfferingContext: Information about how the offering is presented.
     /// - Parameter fonts: A ``PaywallFontProvider``.
     /// - Parameter displayCloseButton: Set this to `true` to automatically include a close button.
-    /// - Parameter shouldBlockTouchEvents: Whether to interecept all touch events propagated through this VC
+    /// - Parameter shouldBlockTouchEvents: Whether to intercept all touch events propagated through this VC
     /// - Parameter performPurchase: Closure to perform a purchase action. Only used when `Purchases`
     /// has been configured with `.with(purchasesAreCompletedBy: .myApp)`.
     /// - Parameter performRestore: Closure to perform a restore action only used when `Purchases`
@@ -557,9 +569,15 @@ public class PaywallViewController: UIViewController {
 
     public override func viewDidDisappear(_ animated: Bool) {
         if self.isBeingDismissed && !self.isDismissingForExitOffer {
-            self.delegate?.paywallViewControllerWasDismissed?(self)
+            self.configuration.presentationBridge.trackWorkflowDismissal()
             _ = self.purchaseHandler.trackPaywallClose()
             self.purchaseHandler.resetForNewSession()
+
+            // EventNotifier enqueues callbacks on this same queue. Give the delegate the events
+            // before notifying it of dismissal, when presentation-scoped listeners are released.
+            DispatchQueue.main.async {
+                self.delegate?.paywallViewControllerWasDismissed?(self)
+            }
         }
         super.viewDidDisappear(animated)
     }

@@ -54,9 +54,9 @@ class StoreKit2ObserverModeIntegrationTests: StoreKit1ObserverModeIntegrationTes
 
         try await simulateAppDidBecomeActive()
 
-        try await self.verifyReceiptIsEventuallyPosted()
-        let customerInfo = try XCTUnwrap(self.purchasesDelegate.customerInfo)
+        let customerInfo = try await Self.waitForEntitlement { self.purchasesDelegate.customerInfo }
         try await self.verifyEntitlementWentThrough(customerInfo)
+        try await self.verifyReceiptIsEventuallyPosted(timeout: .seconds(30))
     }
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
@@ -148,8 +148,11 @@ class StoreKit1ObserverModeWithExistingPurchasesTests: BaseStoreKitObserverModeI
 
     func testDoesNotSyncExistingSK1Purchases() async throws {
         // 1. Purchase product directly from StoreKit
-        try await self.manager.purchaseProductFromStoreKit1()
+        let transaction = try await self.manager.purchaseProductFromStoreKit1()
         try await self.waitUntilNoUnfinishedTransactions(timeout: .seconds(30))
+        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(
+            StoreTransaction(sk1Transaction: transaction)
+        )
 
         // 2. Configure SDK
         try await super.setUp()
@@ -161,8 +164,24 @@ class StoreKit1ObserverModeWithExistingPurchasesTests: BaseStoreKitObserverModeI
 
     func testDoesNotSyncExistingSK2Purchases() async throws {
         // 1. Purchase product directly from StoreKit
-        try await self.manager.purchaseProductFromStoreKit2()
-        try await self.waitUntilNoUnfinishedTransactions(timeout: .seconds(30))
+        let manager = ObserverModeManager(finishTransactions: false)
+        let result = try await manager.purchaseProductFromStoreKit2()
+        let transaction = try XCTUnwrap(result.verificationResult?.underlyingTransaction)
+
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { transactions in
+                transactions.contains { $0.underlyingTransaction.id == transaction.id }
+            },
+            description: "Purchased transaction did not appear in StoreKit's unfinished queue"
+        )
+        await transaction.finish()
+        try await self.waitUntilUnfinishedTransactions(
+            matching: { transactions in
+                !transactions.contains { $0.underlyingTransaction.id == transaction.id }
+            },
+            description: "Purchased transaction remained in StoreKit's unfinished queue"
+        )
+        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
 
         // 2. Configure SDK
         try await super.setUp()

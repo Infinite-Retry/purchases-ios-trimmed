@@ -17,11 +17,14 @@ import Nimble
 import StoreKit
 import XCTest
 
-class VirtualCurrencyStoreKit2IntegrationTests: BaseStoreKitIntegrationTests {
+class VirtualCurrencyStoreKit2IntegrationTests: VirtualCurrencyStoreKit1IntegrationTests {
     override class var storeKitVersion: StoreKitVersion { .storeKit2 }
 }
 
 class VirtualCurrencyStoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
+
+    private static let virtualCurrencyMonthlyNoIntroProductID =
+        "com.revenuecat.virtual_currency.monthly.no_intro"
 
     override var apiKey: String { return Constants.apiKey }
 
@@ -40,7 +43,9 @@ class VirtualCurrencyStoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
         let resultData = try await self.purchaseConsumablePackage()
         let transaction = try XCTUnwrap(resultData.transaction)
         try await self.verifyTransactionWasFinished(transaction)
-        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
+        if Self.storeKitVersion == .storeKit1 {
+            await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
+        }
 
         try self.purchases.invalidateVirtualCurrenciesCache()
 
@@ -74,7 +79,9 @@ class VirtualCurrencyStoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
         let resultData = try await self.purchaseNonConsumablePackage()
         let transaction = try XCTUnwrap(resultData.transaction)
         try await self.verifyTransactionWasFinished(transaction)
-        await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
+        if Self.storeKitVersion == .storeKit1 {
+            await self.verifyTransactionIsEventuallyRemovedFromSK1Queue(transaction)
+        }
 
         try self.purchases.invalidateVirtualCurrenciesCache()
 
@@ -104,7 +111,10 @@ class VirtualCurrencyStoreKit1IntegrationTests: BaseStoreKitIntegrationTests {
         let virtualCurrenciesBeforePurchase = try await self.purchases.virtualCurrencies()
         assertAllVirtualCurrenciesHaveZeroBalances(virtualCurrenciesBeforePurchase)
 
-        let resultData = try await self.purchaseMonthlyOffering()
+        let product = try await self.product(Self.virtualCurrencyMonthlyNoIntroProductID)
+        let resultData = try await self.purchases.purchase(product: product)
+        try await self.verifyEntitlementWentThrough(resultData.customerInfo)
+        self.verifyCustomerInfoWasNotComputedOffline(customerInfo: resultData.customerInfo)
         let transaction = try XCTUnwrap(resultData.transaction)
         try await self.verifyTransactionWasFinished(transaction)
 

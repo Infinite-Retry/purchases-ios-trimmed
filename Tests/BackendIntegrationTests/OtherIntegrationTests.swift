@@ -291,24 +291,29 @@ class OtherIntegrationTests: BaseBackendIntegrationTests {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
 
         let result = try await self.purchases.productEntitlementMapping().entitlementsByProduct
-        expect(result).to(haveCount(23))
+        expect(result).to(haveCount(24))
         expect(result["com.revenuecat.monthly_4.99.1_week_intro"]) == ["premium"]
         expect(result["lifetime"]) == ["premium"]
         expect(result["com.revenuecat.intro_test.monthly.1_week_intro"]).to(beEmpty())
         expect(result["consumable.10_coins"]).to(beEmpty())
+        expect(result["com.revenuecat.virtual_currency.monthly.no_intro"]) == ["premium"]
         expect(result["com.revenuecat.sampleapp.monthly.12mocommitment:monthly"]) == ["premium"]
         expect(result["com.revenuecat.sampleapp.monthly.12mocommitment"]) == ["super_premium"]
     }
 
     @available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *)
     func testEnableAdServicesAttributionTokenCollection() async throws {
-        try self.purchases.attribution.enableAdServicesAttributionTokenCollection()
+        let purchases = try self.purchases
+        let error: Error? = await withCheckedContinuation { continuation in
+            purchases.attribution.enableAdServicesAttributionTokenCollection { error in
+                continuation.resume(returning: error)
+            }
+        }
+        expect(error).to(beNil())
 
-        try await self.logger.verifyMessageIsEventuallyLogged(
+        self.logger.verifyMessageWasLogged(
             Strings.attribution.adservices_token_post_succeeded.description,
-            level: .debug,
-            timeout: .seconds(10),
-            pollInterval: .milliseconds(200)
+            level: .debug
         )
     }
 
