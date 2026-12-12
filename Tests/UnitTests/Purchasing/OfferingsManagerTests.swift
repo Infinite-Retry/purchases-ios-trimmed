@@ -179,8 +179,7 @@ extension OfferingsManagerTests {
             Offerings.Contents(response: .init(currentOfferingId: "",
                                                offerings: [],
                                                placements: nil,
-                                               targeting: nil,
-                                               uiConfig: nil),
+                                               targeting: nil),
                                httpResponseOriginalSource: .mainServer)
             )
         self.mockOfferingsFactory.emptyOfferings = true
@@ -236,8 +235,7 @@ extension OfferingsManagerTests {
             Offerings.Contents(response: .init(currentOfferingId: "",
                                                offerings: [],
                                                placements: nil,
-                                               targeting: nil,
-                                               uiConfig: nil),
+                                               targeting: nil),
                                httpResponseOriginalSource: .mainServer)
         )
         self.mockOfferingsFactory.emptyOfferings = true
@@ -922,8 +920,7 @@ private extension OfferingsManagerTests {
                           webCheckoutUrl: nil)
                 ],
                 placements: nil,
-                targeting: nil,
-                uiConfig: nil
+                targeting: nil
             ),
             httpResponseOriginalSource: .mainServer
         )
@@ -946,8 +943,7 @@ private extension OfferingsManagerTests {
                           webCheckoutUrl: nil)
                 ],
                 placements: nil,
-                targeting: nil,
-                uiConfig: nil
+                targeting: nil
             ),
             httpResponseOriginalSource: .mainServer
         )
@@ -961,8 +957,7 @@ private extension OfferingsManagerTests {
                           webCheckoutUrl: nil)
                 ],
                 placements: nil,
-                targeting: nil,
-                uiConfig: nil
+                targeting: nil
             ),
             httpResponseOriginalSource: .mainServer
         )
@@ -972,7 +967,7 @@ private extension OfferingsManagerTests {
         static let sampleOfferings: Offerings = MockData.makeSampleOfferings()
 
         /// A fresh `Offerings` instance per call, for tests that need two distinguishable snapshots.
-        static func makeSampleOfferings(hasPaywallComponents: Bool = false) -> Offerings {
+        static func makeSampleOfferings() -> Offerings {
             return .init(
                 offerings: MockData.anyBackendOfferingsContents.response.offerings
                     .map { offering in
@@ -980,8 +975,6 @@ private extension OfferingsManagerTests {
                             identifier: offering.identifier,
                             serverDescription: offering.description,
                             metadata: offering.metadata,
-                            paywallComponents: nil,
-                            hasPaywallComponents: hasPaywallComponents,
                             availablePackages: offering.packages.map { package in
                                 .init(
                                     identifier: package.identifier,
@@ -1012,23 +1005,6 @@ private extension OfferingsManagerTests {
 
 extension OfferingsManagerTests {
 
-    func testGetOfferingsSchedulesAssetPrewarmingForCurrentOfferingWorkflow() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        let mockWorkflowAssetPrewarmer = MockWorkflowAssetPrewarmer()
-        let manager = self.makeOfferingsManager(
-            remoteConfigManager: mockRemoteConfigManager,
-            workflowAssetPrewarmer: mockWorkflowAssetPrewarmer
-        )
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(mockWorkflowAssetPrewarmer.invokedPrefetchedAssetPrewarmingParameters) == ["base"]
-    }
-
     func testGetOfferingsDeliversImmediatelyWhenRemoteConfigManagerIsNil() {
         // The default `offeringsManager` is built without a remote config manager (workflows
         // disabled), so offerings delivery must be unchanged.
@@ -1050,413 +1026,5 @@ extension OfferingsManagerTests {
 
         expect(result).to(beSuccess())
     }
-
-    func testGetOfferingsUsesPrunedMemoryCacheWhenRemoteConfigManagerIsEnabled() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        let cachedOfferings = MockData.makeSampleOfferings(hasPaywallComponents: true)
-        self.mockDeviceCache.stubbedOfferings = cachedOfferings
-        self.mockDeviceCache.stubbedOfferingCacheStatus = .valid
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(result?.value).to(beIdenticalTo(cachedOfferings))
-        expect(self.mockOfferings.invokedGetOfferingsForAppUserID) == false
-    }
-
-    func testGetOfferingsCarriesFullResponseDataToDiskCache() throws {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        let manager = self.makeOfferingsManager(
-            remoteConfigManager: mockRemoteConfigManager,
-            offeringsFactory: OfferingsFactory(systemInfo: self.mockSystemInfo)
-        )
-        let response: OfferingsResponse = try BaseHTTPResponseTest.decodeFixture("OfferingsWithPaywallComponents")
-        let uiConfig: UIConfig = try BaseHTTPResponseTest.decodeFixture("UIConfig")
-        let decodedOfferingResponse = OfferingsResponse(
-            currentOfferingId: response.currentOfferingId,
-            offerings: response.offerings,
-            placements: response.placements,
-            targeting: response.targeting,
-            uiConfig: uiConfig
-        )
-        let rawResponseData = try decodedOfferingResponse.jsonEncodedData
-        let offeringResp = try OfferingsResponse.create(with: rawResponseData)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(
-            Offerings.Contents(
-                response: offeringResp,
-                httpResponseOriginalSource: .mainServer
-            )
-        )
-        self.mockOfferings.stubbedGetOfferingsRawResponseData = rawResponseData
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(result?.value?.offering(identifier: "paywall_components")?.internalPaywallComponents).to(beNil())
-        expect(self.mockDeviceCache.latestCachedOfferingsContents?.response.offerings.first?.paywallComponents)
-            .to(beNil())
-        expect(self.mockDeviceCache.latestCachedOfferingsContents?.response.offerings.first?.hasPaywallComponents)
-            == true
-        expect(self.mockDeviceCache.latestCachedOfferingsFetchResult?.rawResponseData).toNot(beNil())
-    }
-
-    func testGetOfferingsDoesNotDeliverUntilConfigReady() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let delivered: Atomic<Bool> = false
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in delivered.value = true }
-
-        // The topic was awaited, but its completion is held, so offerings must wait.
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        expect(delivered.value) == false
-
-        mockRemoteConfigManager.completeStoredTopic()
-        expect(delivered.value).toEventually(beTrue())
-    }
-
-    func testGetOfferingsDoesNotDeliverUntilUiConfigResolved() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        // The workflows topic resolves immediately; ui_config's blob reads are held.
-        mockRemoteConfigManager.stubbedTopics[.uiConfig] = Self.uiConfigTopic
-        mockRemoteConfigManager.stubbedBlobData[.uiConfig] = Self.uiConfigBlobs
-        mockRemoteConfigManager.shouldStoreBlobDataCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let delivered: Atomic<Bool> = false
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in delivered.value = true }
-
-        // The ui_config read was started but is held, so offerings must wait.
-        expect(mockRemoteConfigManager.invokedBlobDataParameters).toEventuallyNot(beEmpty())
-        expect(delivered.value) == false
-
-        mockRemoteConfigManager.completeStoredBlobReads()
-        expect(delivered.value).toEventually(beTrue())
-    }
-
-    func testGetOfferingsAppliesLocaleSettingsBeforeDelivery() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        mockRemoteConfigManager.storedTopicCompletionTopics = [.sdkSettings]
-        let settingsProvider = SDKSettingsConfigProvider(manager: mockRemoteConfigManager)
-        self.mockSystemInfo = MockSystemInfo(
-            finishTransactions: true,
-            preferredLocalesProvider: .mock(bundlePreferredLocale: "en", locales: ["zh-Hans"])
-        )
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager,
-                                                sdkSettingsConfigProvider: settingsProvider)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let deliveredLocales: Atomic<[String]?> = nil
-        let systemInfo = self.mockSystemInfo!
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in
-            deliveredLocales.value = systemInfo.preferredLocales
-        }
-
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        expect(deliveredLocales.value).to(beNil())
-
-        mockRemoteConfigManager.completeStoredTopic(with: [
-            "default": .init(content: ["paywalls": ["prefer_application_locale": true]])
-        ])
-
-        expect(deliveredLocales.value).toEventually(equal(["en", "zh-Hans"]))
-    }
-
-    func testGetOfferingsDeliversWhenUiConfigResolutionFails() {
-        // No ui_config blobs stubbed: resolution fails (nil). Readiness is best-effort, so
-        // delivery must proceed anyway with the real offerings.
-        let manager = self.makeOfferingsManager(remoteConfigManager: MockRemoteConfigManager())
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(result?.value?["base"]).toNot(beNil())
-        expect(result?.value?["base"]?.monthly?.storeProduct).toNot(beNil())
-    }
-
-    func testGetOfferingsDeliversEvenIfTheGateTaskIsCancelled() {
-        // The gate's two readiness awaits are non-throwing and always awaited before the
-        // callback fires, so no cancellation can strand it. Model that here by resolving both
-        // to their empty/failed states (no workflows topic, no ui_config) and asserting the
-        // completion still runs.
-        let manager = self.makeOfferingsManager(remoteConfigManager: MockRemoteConfigManager())
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-    }
-
-    func testBackgroundCacheRefreshCachesWithoutAwaitingTheConfigGate() {
-        // A background refresh passes a nil completion: it has nothing to deliver, so it must
-        // cache the fetched offerings without entering the readiness gate. The held topic
-        // would block the gate forever; asserting the cache still lands (and the gate's topic
-        // read never happens) locks the skip.
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        manager.updateOfferingsCache(appUserID: MockData.anyAppUserID,
-                                     isAppBackgrounded: false,
-                                     completion: nil)
-
-        expect(self.mockDeviceCache.cacheOfferingsCount).toEventually(equal(1))
-        expect(mockRemoteConfigManager.invokedTopicCount) == 0
-    }
-
-    func testGetOfferingsAwaitsWorkflowsAndUiConfigConcurrently() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        // Hold BOTH readiness steps: each must have started before either completes.
-        mockRemoteConfigManager.stubbedTopics[.uiConfig] = Self.uiConfigTopic
-        mockRemoteConfigManager.stubbedBlobData[.uiConfig] = Self.uiConfigBlobs
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        mockRemoteConfigManager.storedTopicCompletionTopics = [.workflows]
-        mockRemoteConfigManager.shouldStoreBlobDataCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let delivered: Atomic<Bool> = false
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in delivered.value = true }
-
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        expect(mockRemoteConfigManager.invokedBlobDataParameters).toEventuallyNot(beEmpty())
-        expect(delivered.value) == false
-
-        mockRemoteConfigManager.completeStoredTopic()
-        mockRemoteConfigManager.completeStoredBlobReads()
-        expect(delivered.value).toEventually(beTrue())
-    }
-
-    func testGetOfferingsDeliversEvenWhenRemoteConfigHasNoWorkflowsTopic() {
-        // A manager with no committed `workflows` topic (e.g. never synced) must still call back, so
-        // offerings delivery can never hang.
-        let manager = self.makeOfferingsManager(remoteConfigManager: MockRemoteConfigManager())
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-    }
-
-    func testGetOfferingsFromMemoryCacheWaitsForConfigReady() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        // Serve offerings straight from the in-memory cache (the fast path) and keep it fresh so no
-        // background refresh runs.
-        self.mockDeviceCache.stubbedOfferings = MockData.sampleOfferings
-        self.mockDeviceCache.stubbedOfferingCacheStatus = .valid
-
-        let delivered: Atomic<Bool> = false
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in delivered.value = true }
-
-        // Even on the cached path, the topic is awaited before offerings are delivered.
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        expect(delivered.value) == false
-
-        mockRemoteConfigManager.completeStoredTopic()
-        expect(delivered.value).toEventually(beTrue())
-    }
-
-    func testGetOfferingsFromStaleMemoryCacheGatesDeliveryAndStillRefreshes() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        // Cached but stale, so the background refresh runs.
-        self.mockDeviceCache.stubbedOfferings = MockData.sampleOfferings
-        self.mockDeviceCache.stubbedOfferingCacheStatus = .stale
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let delivered: Atomic<Bool> = false
-        manager.offerings(appUserID: MockData.anyAppUserID) { _ in delivered.value = true }
-
-        // The background refresh starts regardless of the gate...
-        expect(self.mockOfferings.invokedGetOfferingsForAppUserID).toEventually(beTrue())
-        // ...but delivery, even from a stale cache, waits for config readiness.
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        expect(delivered.value) == false
-
-        mockRemoteConfigManager.completeStoredTopic()
-        expect(delivered.value).toEventually(beTrue())
-    }
-
-    func testGatedFreshCacheDeliveryNeverReadsTheSharedCacheSlot() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        let captured = MockData.makeSampleOfferings()
-        self.mockDeviceCache.stubbedOfferings = captured
-        self.mockDeviceCache.stubbedOfferingCacheStatus = .valid
-
-        let delivered: Atomic<Offerings?> = .init(nil)
-        manager.offerings(appUserID: MockData.anyAppUserID) { result in delivered.value = result.value }
-
-        // While delivery waits on the gate, an unrelated write (identity change, another
-        // request) repopulates the shared cache slot. It must not leak into this request.
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        self.mockDeviceCache.stubbedOfferings = MockData.makeSampleOfferings()
-
-        mockRemoteConfigManager.completeStoredTopic()
-        expect(delivered.value).toEventually(beIdenticalTo(captured))
-    }
-
-    func testGatedStaleCacheDeliversTheCapturedSnapshotNotALaterCacheWrite() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.shouldStoreTopicCompletion = true
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        let captured = MockData.makeSampleOfferings()
-        self.mockDeviceCache.stubbedOfferings = captured
-        self.mockDeviceCache.stubbedOfferingCacheStatus = .stale
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let delivered: Atomic<Offerings?> = .init(nil)
-        manager.offerings(appUserID: MockData.anyAppUserID) { result in delivered.value = result.value }
-
-        // While delivery waits on the gate, the background refresh writes a new slot value.
-        expect(mockRemoteConfigManager.invokedTopicCount).toEventually(beGreaterThan(0))
-        self.mockDeviceCache.stubbedOfferings = MockData.makeSampleOfferings()
-
-        mockRemoteConfigManager.completeStoredTopic()
-        // Stale delivery returns the snapshot captured for this request, never a later
-        // cache write (the refresh's, or another request's).
-        expect(delivered.value).toEventually(beIdenticalTo(captured))
-    }
-
-    func testGetOfferingsNetworkFetchAwaitsConfigReadyBeforeDelivering() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockDeviceCache.stubbedOfferings = nil // force a network fetch
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(mockRemoteConfigManager.invokedTopicCount) > 0
-    }
-
-    func testGetOfferingsWaitsForPrefetchFlaggedWorkflowBlobsBeforeDelivering() {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.stubbedTopics[.workflows] = [
-            // Only this one is prefetch-flagged and blob-backed, so it's the only ref waited on.
-            "wf-1": .init(blobRef: "wf-1-ref", prefetch: true, content: [:]),
-            "wf-2": .init(blobRef: "wf-2-ref", prefetch: false, content: [:]),
-            "wf-3": .init(blobRef: nil, prefetch: true, content: [:])
-        ]
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(mockRemoteConfigManager.invokedEnsureBlobsDownloadedRefs) == [["wf-1-ref"]]
-    }
-
-    func testGetOfferingsDeliversEvenWhenPrefetchBlobDownloadFails() {
-        // A permanently failing prefetch blob (dead CDN, 404, checksum mismatch) must not strand
-        // delivery: the gate waits for the download to settle, not to succeed. Blocking or retrying
-        // on failure would turn a transient CDN problem into a total paywall outage.
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        mockRemoteConfigManager.stubbedTopics[.workflows] = [
-            "wf-1": .init(blobRef: "wf-1-ref", prefetch: true, content: [:])
-        ]
-        mockRemoteConfigManager.stubbedEnsureBlobsDownloadedResult = false
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        // The prefetch blob download was attempted (failure path exercised) and offerings still
-        // delivered, with the real offerings.
-        expect(mockRemoteConfigManager.invokedEnsureBlobsDownloadedRefs) == [["wf-1-ref"]]
-        expect(result).to(beSuccess())
-        expect(result?.value?["base"]).toNot(beNil())
-    }
-
-    func testGetOfferingsServedFromDiskOnFailureStillAwaitsConfigReady() throws {
-        let mockRemoteConfigManager = MockRemoteConfigManager()
-        let manager = self.makeOfferingsManager(remoteConfigManager: mockRemoteConfigManager)
-        // Offerings backend fails and falls back to the disk cache.
-        self.mockDeviceCache.stubbedOfferings = nil
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .failure(.networkError(.serverDown()))
-        self.mockDeviceCache.stubbedCachedOfferingsData = try MockData.anyBackendOfferingsContents.jsonEncodedData
-
-        let result: Result<Offerings, OfferingsManager.Error>? = waitUntilValue { completed in
-            manager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        // Offerings are still delivered from disk, and remote config is awaited so the offeringId →
-        // workflowId map has a chance to resolve rather than being left unresolved.
-        expect(result).to(beSuccess())
-        expect(result?.value?.loadedFromDiskCache) == true
-        expect(mockRemoteConfigManager.invokedTopicCount) > 0
-    }
-
-    func testGeneralInvalidateAndRefetchClearsDiskCache() {
-        let manager = self.makeOfferingsManager(remoteConfigManager: nil)
-        self.mockDeviceCache.stubbedOfferings = MockData.makeSampleOfferings()
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .failure(.networkError(.serverDown()))
-
-        manager.invalidateAndReFetchCachedOfferingsIfAppropiate(appUserID: MockData.anyAppUserID)
-
-        expect(self.mockDeviceCache.clearCachedOfferingsCount) == 1
-        expect(self.mockDeviceCache.clearInMemoryOfferingsCacheCount) == 0
-    }
-
-    private func makeOfferingsManager(
-        remoteConfigManager: RemoteConfigManagerType?,
-        offeringsFactory: OfferingsFactory? = nil,
-        sdkSettingsConfigProvider: SDKSettingsConfigProviderType? = nil,
-        workflowAssetPrewarmer: WorkflowAssetPrewarmingType? = nil
-    ) -> OfferingsManager {
-        return OfferingsManager(deviceCache: self.mockDeviceCache,
-                                operationDispatcher: self.mockOperationDispatcher,
-                                systemInfo: self.mockSystemInfo,
-                                backend: self.mockBackend,
-                                offeringsFactory: offeringsFactory ?? self.mockOfferingsFactory,
-                                productsManager: self.mockProductsManager,
-                                diagnosticsTracker: self.mockDiagnosticsTracker,
-                                remoteConfigManager: remoteConfigManager,
-                                sdkSettingsConfigProvider: sdkSettingsConfigProvider,
-                                workflowAssetPrewarmer: workflowAssetPrewarmer)
-    }
-
-    private static let uiConfigTopic: [String: RemoteConfiguration.ConfigItem] = [
-        "app": .init(blobRef: "app-ref", content: [:]),
-        "localizations": .init(blobRef: "localizations-ref", content: [:]),
-        "variable_config": .init(blobRef: "variable-config-ref", content: [:]),
-        "custom_variables": .init(blobRef: "custom-variables-ref", content: [:])
-    ]
-
-    private static let uiConfigBlobs: [String: Data] = [
-        "app": Data(#"{"colors": {}, "fonts": {}}"#.utf8),
-        "localizations": Data(#"{}"#.utf8),
-        "variable_config": Data(
-            #"{"variable_compatibility_map": {}, "function_compatibility_map": {}}"#.utf8
-        ),
-        "custom_variables": Data(#"{}"#.utf8)
-    ]
 
 }

@@ -36,22 +36,13 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
     private var transactionsManager: MockTransactionsManager!
     private var operationDispatcher: MockOperationDispatcher!
     private var diagnosticsTracker: DiagnosticsTrackerType?
-    private var eventsManager: EventsManagerType?
     private var mockOfferingsManager: MockOfferingsManager!
     private var mockManageSubsHelper: MockManageSubscriptionsHelper!
     private var mockBeginRefundRequestHelper: MockBeginRefundRequestHelper!
     private var mockStoreMessagesHelper: MockStoreMessagesHelper!
     private var mockWinBackOfferEligibilityCalculator: MockWinBackOfferEligibilityCalculator!
-    private var webPurchaseRedemptionHelper: MockWebPurchaseRedemptionHelper!
     private let mockDateProvider = MockDateProvider(stubbedNow: eventTimestamp1,
                                                     subsequentNows: eventTimestamp2)
-
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    var mockEventsManager: MockEventsManager {
-        get throws {
-            return try XCTUnwrap(self.eventsManager as? MockEventsManager)
-        }
-    }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     var mockDiagnosticsTracker: MockDiagnosticsTracker {
@@ -99,10 +90,8 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
         )
         self.transactionsManager = MockTransactionsManager(receiptParser: self.receiptParser)
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-            self.eventsManager = MockEventsManager()
             self.diagnosticsTracker = MockDiagnosticsTracker()
         } else {
-            self.eventsManager = nil
             self.diagnosticsTracker = nil
         }
         self.mockOfferingsManager = MockOfferingsManager(deviceCache: self.deviceCache,
@@ -153,7 +142,6 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
                                                                          currentUserProvider: self.currentUserProvider)
         self.mockStoreMessagesHelper = .init()
         self.mockWinBackOfferEligibilityCalculator = MockWinBackOfferEligibilityCalculator()
-        self.webPurchaseRedemptionHelper = MockWebPurchaseRedemptionHelper()
     }
 
     private func createTestStoreProduct() -> StoreProduct {
@@ -386,36 +374,6 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
         XCTAssertEqual(appUserID, "appUserID")
         XCTAssertEqual(transactionData.storeCountry, Self.mockStorefront.countryCode)
         XCTAssertNil(transactionData.presentedOfferingContext)
-        XCTAssertNil(transactionData.presentedPaywall)
-    }
-
-    func testSuccessfulTestStorePurchasePreservesOfferingAndPaywallContext() async throws {
-        let context = PresentedOfferingContext(offeringIdentifier: "test_offering",
-                                               placementIdentifier: "test_placement",
-                                               targetingContext: .init(revision: 3, ruleId: "test_rule"))
-        let transactionData = try await self.purchaseTestStoreProduct(
-            presentedOfferingContext: context,
-            paywallEvent: Self.mockPaywallEvent
-        )
-
-        XCTAssertEqual(transactionData.presentedOfferingContext, context)
-        XCTAssertEqual(transactionData.presentedPaywall, Self.mockPaywallEvent)
-        XCTAssertEqual(transactionData.metadata, ["test_key": "test_value"])
-    }
-
-    func testSuccessfulTestStorePurchasePreservesOfferingContextWithoutPaywall() async throws {
-        let context = PresentedOfferingContext(offeringIdentifier: "test_offering")
-        let transactionData = try await self.purchaseTestStoreProduct(presentedOfferingContext: context)
-
-        XCTAssertEqual(transactionData.presentedOfferingContext, context)
-        XCTAssertNil(transactionData.presentedPaywall)
-    }
-
-    func testSuccessfulTestStorePurchasePreservesPaywallContextWithoutPackage() async throws {
-        let transactionData = try await self.purchaseTestStoreProduct(paywallEvent: Self.mockPaywallEvent)
-
-        XCTAssertNil(transactionData.presentedOfferingContext)
-        XCTAssertEqual(transactionData.presentedPaywall, Self.mockPaywallEvent)
     }
 
     func testSuccessfulPurchaseOfTestStoreWithFailedPostReceiptReturnsFailure() async throws {
@@ -457,7 +415,6 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
             orchestrator.purchase(
                 product: testProduct,
                 package: nil,
-                paywallEvent: Self.mockPaywallEvent,
                 trackDiagnostics: false) { transaction, customerInfo, error, userCancelled in
                 continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
             }
@@ -477,7 +434,6 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
             orchestrator.purchase(
                 product: testProduct,
                 package: nil,
-                paywallEvent: Self.mockPaywallEvent,
                 trackDiagnostics: false) { transaction, customerInfo, error, userCancelled in
                 continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
             }
@@ -576,9 +532,7 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
             storeMessagesHelper: self.mockStoreMessagesHelper,
             diagnosticsTracker: self.diagnosticsTracker,
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
-            eventsManager: self.eventsManager,
             storeKit2ProductPurchaser: MockStoreKit2ProductPurchaser(),
-            webPurchaseRedemptionHelper: self.webPurchaseRedemptionHelper,
             dateProvider: self.mockDateProvider
         )
 
@@ -586,8 +540,7 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
     }
 
     private func purchaseTestStoreProduct(
-        presentedOfferingContext: PresentedOfferingContext? = nil,
-        paywallEvent: PaywallEvent? = nil
+        presentedOfferingContext: PresentedOfferingContext? = nil
     ) async throws -> PurchasedTransactionData {
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
         self.simulatedStorePurchaseHandler.stubbedPurchaseResult.value = .success(
@@ -602,7 +555,7 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
 
         await withCheckedContinuation { continuation in
             orchestrator.purchase(product: product, package: package,
-                                  metadata: ["test_key": "test_value"], paywallEvent: paywallEvent,
+                                  metadata: ["test_key": "test_value"],
                                   trackDiagnostics: false) { _, _, error, _ in
                 XCTAssertNil(error)
                 continuation.resume()
@@ -612,20 +565,6 @@ class PurchasesOrchestratorSimulatedStoreTests: TestCase {
         XCTAssertEqual(self.backend.invokedPostReceiptDataCount, 1)
         return try XCTUnwrap(self.backend.invokedPostReceiptDataParameters?.transactionData)
     }
-
-    private static let mockPaywallEvent = PaywallEvent.impression(
-        .init(),
-        .init(paywallIdentifier: "test_paywall",
-              offeringIdentifier: "test_offering",
-              paywallRevision: 4,
-              sessionID: .init(),
-              displayMode: .fullScreen,
-              localeIdentifier: "en_US",
-              darkMode: false,
-              workflowId: "test_workflow",
-              stepId: "test_step",
-              traceId: "test_trace")
-    )
 
     private static let mockStorefront = MockStorefront(countryCode: "USA")
 

@@ -192,39 +192,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         expect(self.backend.invokedPostReceiptData) == false
     }
 
-    @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
-    func testPurchaseSyncsPaywallEvents() async throws {
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-
-        self.backend.stubbedPostReceiptResult = .success(mockCustomerInfo)
-
-        let product = try await self.fetchSk1Product()
-        let storeProduct = try await self.fetchSk1StoreProduct()
-        let package = Package(identifier: "package",
-                              packageType: .monthly,
-                              storeProduct: .from(product: storeProduct),
-                              offeringIdentifier: "offering",
-                              webCheckoutUrl: nil)
-
-        let payment = storeKit1Wrapper.payment(with: product)
-
-        _ = await withCheckedContinuation { continuation in
-            orchestrator.purchase(sk1Product: product,
-                                  payment: payment,
-                                  package: package,
-                                  wrapper: self.storeKit1Wrapper) { transaction, customerInfo, error, userCancelled in
-                continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-            }
-        }
-
-        let manager = try self.mockEventsManager
-
-        self.operationDispatcher.invokedDispatchAsyncOnWorkerThread = false
-        try await asyncWait { manager.invokedFlushFeatureEventsWithBackgroundTask.value == true }
-
-        expect(self.operationDispatcher.invokedDispatchAsyncOnWorkerThread) == false
-    }
-
     // MARK: - Purchasing, StoreKit 1 only
 
     func testPurchaseSK1DoesNotAlwaysRefreshReceiptInProduction() async throws {
@@ -494,123 +461,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
 
     // MARK: - Paywalls
 
-    func testPurchaseWithPresentedPaywall() async throws {
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        let product = try await self.fetchSk1Product()
-        let payment = self.storeKit1Wrapper.payment(with: product)
-
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        _ = await withCheckedContinuation { continuation in
-            self.orchestrator.purchase(
-                sk1Product: product,
-                payment: payment,
-                package: nil,
-                wrapper: self.storeKit1Wrapper
-            ) { transaction, customerInfo, error, userCancelled in
-                continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-            }
-        }
-
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
-
-    func testPurchaseFailureClearsPresentedPaywall() async throws {
-        func purchase() async throws {
-            let product = try await self.fetchSk1Product()
-            let payment = self.storeKit1Wrapper.payment(with: product)
-
-            _ = await withCheckedContinuation { continuation in
-                self.orchestrator.purchase(
-                    sk1Product: product,
-                    payment: payment,
-                    package: nil,
-                    wrapper: self.storeKit1Wrapper
-                ) { transaction, customerInfo, error, userCancelled in
-                    continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-                }
-            }
-        }
-
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        self.backend.stubbedPostReceiptResult = .failure(.unexpectedBackendResponse(.customerInfoNil))
-        try await purchase()
-
-        // Simulate clearing the cache (as PurchaseHandler would do on purchaseError)
-        self.orchestrator.clearCachedPurchaseData(productIdentifier: Self.testProductId)
-
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-        try await purchase()
-
-        // After purchaseError clears the cache, the second purchase should have no paywall data
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData).toNot(beNil())
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
-    func testCancelEventClearsPresentedPaywall() async throws {
-        func purchase() async throws {
-            let product = try await self.fetchSk1Product()
-            let payment = self.storeKit1Wrapper.payment(with: product)
-
-            _ = await withCheckedContinuation { continuation in
-                self.orchestrator.purchase(
-                    sk1Product: product,
-                    payment: payment,
-                    package: nil,
-                    wrapper: self.storeKit1Wrapper
-                ) { transaction, customerInfo, error, userCancelled in
-                    continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-                }
-            }
-        }
-
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        // Simulate clearing the cache (as PurchaseHandler would do on cancel)
-        self.orchestrator.clearCachedPurchaseData(productIdentifier: Self.testProductId)
-
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-        try await purchase()
-
-        // Verify the backend was called
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // After clearing the cache, the purchase should have no paywall data
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
     func testCancelEventClearsCachedPresentedOfferingContext() async throws {
         self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
 
@@ -627,7 +477,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache the presentedOfferingContext (as PurchaseHandler would do)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: package.presentedOfferingContext,
-            paywallEvent: nil,
             productIdentifier: product.productIdentifier
         )
 
@@ -668,7 +517,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache the presentedOfferingContext (as PurchaseHandler would do)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: package.presentedOfferingContext,
-            paywallEvent: nil,
             productIdentifier: product.productIdentifier
         )
 
@@ -839,12 +687,10 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache context for both products
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "offering_a"),
-            paywallEvent: nil,
             productIdentifier: productA.productIdentifier
         )
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "offering_b"),
-            paywallEvent: nil,
             productIdentifier: productB.productIdentifier
         )
 
@@ -896,7 +742,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Simulate a hybrid SDK caching the context via the @_spi(Internal) API
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "hybrid_offering"),
-            paywallEvent: nil,
             productIdentifier: product.productIdentifier
         )
 
@@ -999,7 +844,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         let offeringContext = PresentedOfferingContext(offeringIdentifier: "test_offering")
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: product.productIdentifier
         )
 
@@ -1050,7 +894,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         let offeringContext = PresentedOfferingContext(offeringIdentifier: "test_offering")
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: product.productIdentifier
         )
 
@@ -1090,78 +933,6 @@ class PurchasesOrchestratorSK1Tests: BasePurchasesOrchestratorTests, PurchasesOr
         expect(
             self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext
         ).to(beNil())
-    }
-
-    func testPurchaseWithDifferentProductDoesNotIncludePaywallData() async throws {
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        let product = try await self.fetchSk1Product()
-        let payment = self.storeKit1Wrapper.payment(with: product)
-
-        // Track a purchaseInitiated event with a DIFFERENT product ID
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithDifferentProductId
-            ),
-            productIdentifier: Self.testDifferentProductId
-        )
-
-        _ = await withCheckedContinuation { continuation in
-            self.orchestrator.purchase(
-                sk1Product: product,
-                payment: payment,
-                package: nil,
-                wrapper: self.storeKit1Wrapper
-            ) { transaction, customerInfo, error, userCancelled in
-                continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-            }
-        }
-
-        // Verify the backend was called
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // The paywall data should NOT be included because the product ID doesn't match
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
-    func testCachedPaywallEventIsAttributedRegardlessOfEventCreationDate() async throws {
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        let product = try await self.fetchSk1Product()
-        let payment = self.storeKit1Wrapper.payment(with: product)
-
-        // Cache a paywall event whose internal creation date is far in the future.
-        // With the unified cache, only the cache insertion date (dateProvider.now()) is used
-        // for the date guard — not the event's own creation date.
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationDataInFuture,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        _ = await withCheckedContinuation { continuation in
-            self.orchestrator.purchase(
-                sk1Product: product,
-                payment: payment,
-                package: nil,
-                wrapper: self.storeKit1Wrapper
-            ) { transaction, customerInfo, error, userCancelled in
-                continuation.resume(returning: (transaction, customerInfo, error, userCancelled))
-            }
-        }
-
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // The paywall IS attributed because the cache date (from dateProvider.now())
-        // is before the transaction's purchase date.
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
     }
 
     // MARK: - AdServices and Attributes

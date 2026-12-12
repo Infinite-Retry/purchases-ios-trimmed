@@ -210,8 +210,7 @@ final class BackendRemoteConfigLaneParallelTests: TestCase {
             offlineCustomerInfoCreator: nil,
             diagnosticsTracker: nil,
             apiSourceProvider: nil,
-            timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .default),
-            subscriberDimensionsStore: MockSubscriberDimensionsStore()
+            timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .default)
         )
 
         let apiHost = try XCTUnwrap(SystemInfo.apiBaseURL.host)

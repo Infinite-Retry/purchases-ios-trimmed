@@ -226,13 +226,10 @@ extension HTTPRequest.Path {
     private static let remoteConfigFallbackHost = URL(string: "https://api-production.8-lives-cat.io")!
 
     // swiftlint:disable:next force_unwrapping
-    private static let apiDiagnosticsHost = URL(string: "https://api-diagnostics.revenuecat.com")!
 
     // swiftlint:disable:next force_unwrapping
-    private static let postFeatureEventsHost = URL(string: "https://api-paywalls.revenuecat.com")!
 
     // swiftlint:disable:next force_unwrapping
-    private static let postAdEventsHost = URL(string: "https://a.revenue.cat")!
 
     static let logIn = HTTPRequest.Path(name: "log_in",
                                         etagBehavior: .send,
@@ -287,30 +284,6 @@ extension HTTPRequest.Path {
                          isFallbackHostPath: true,
                          responseSignatureContextProvider: FallbackSignatureContextProvider())
     }
-
-    static let postDiagnostics = HTTPRequest.Path(name: "post_diagnostics",
-                                                  serverHostURL: apiDiagnosticsHost,
-                                                  etagBehavior: .ignore,
-                                                  supportsSignatureVerification: false,
-                                                  needsNonceForSigning: false,
-                                                  pathComponent: "diagnostics",
-                                                  usesAPISources: false)
-
-    static let postFeatureEvents = HTTPRequest.Path(name: "post_paywall_events",
-                                                    serverHostURL: postFeatureEventsHost,
-                                                    etagBehavior: .ignore,
-                                                    supportsSignatureVerification: false,
-                                                    needsNonceForSigning: false,
-                                                    pathComponent: "events",
-                                                    usesAPISources: false)
-
-    static let postAdEvents = HTTPRequest.Path(name: "post_ad_events",
-                                               serverHostURL: postAdEventsHost,
-                                               etagBehavior: .ignore,
-                                               supportsSignatureVerification: false,
-                                               needsNonceForSigning: false,
-                                               pathComponent: "events",
-                                               usesAPISources: false)
 
     static func postAttributionData(appUserID: String) -> Self {
         HTTPRequest.Path(name: "post_attribution",
@@ -376,15 +349,6 @@ extension HTTPRequest.Path {
                                                                pathComponent: "product_entitlement_mapping",
                                                                fallbackRelativePath: "/v1/product_entitlement_mapping")
 
-    static func getCustomerCenterConfig(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "customer_center",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: false,
-                         needsNonceForSigning: false,
-                         pathComponent: "customercenter/\(appUserID.trimmedAndEscaped)",
-                         iamPathComponent: "customer/customercenter")
-    }
-
     static func getVirtualCurrencies(appUserID: String) -> Self {
         HTTPRequest.Path(name: "get_virtual_currencies",
                          etagBehavior: .send,
@@ -407,12 +371,6 @@ extension HTTPRequest.Path {
                                                             needsNonceForSigning: false,
                                                             pathComponent: "external_purchase_tokens")
 
-    static let postCreateTicket = HTTPRequest.Path(name: "post_create_ticket",
-                                                   etagBehavior: .send,
-                                                   supportsSignatureVerification: false,
-                                                   needsNonceForSigning: false,
-                                                   pathComponent: "customercenter/support/create-ticket")
-
     static func isPurchaseAllowedByRestoreBehavior(appUserID: String) -> Self {
         HTTPRequest.Path(name: "post_restore_eligibility",
                          etagBehavior: .send,
@@ -420,21 +378,6 @@ extension HTTPRequest.Path {
                          needsNonceForSigning: true,
                          pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/restore/eligibility",
                          iamPathComponent: "customer/restore/eligibility")
-    }
-
-    static func rewardVerificationStatus(appUserID: String, clientTransactionID: String, adUnitID: String?) -> Self {
-        let txn = clientTransactionID.trimmedAndEscaped
-        var path = "subscribers/\(appUserID.trimmedAndEscaped)/ads/reward_verifications/\(txn)"
-        if let adUnitID = adUnitID?.notEmptyOrWhitespaces,
-           let encodedAdUnitID = adUnitID.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
-            path += "?ad_unit_id=\(encodedAdUnitID)"
-        }
-
-        return HTTPRequest.Path(name: "get_reward_verification_status",
-                                etagBehavior: .send,
-                                supportsSignatureVerification: true,
-                                needsNonceForSigning: true,
-                                pathComponent: path)
     }
 
     static func remoteConfig(domain: String) -> Self {

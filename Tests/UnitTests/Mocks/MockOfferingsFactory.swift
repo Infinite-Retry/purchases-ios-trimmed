@@ -23,8 +23,7 @@ class MockOfferingsFactory: OfferingsFactory {
             let response = OfferingsResponse(currentOfferingId: "base",
                                              offerings: [],
                                              placements: nil,
-                                             targeting: nil,
-                                             uiConfig: nil)
+                                             targeting: nil)
             return Offerings(offerings: [:],
                              currentOfferingID: "base",
                              placements: nil,
@@ -78,12 +77,10 @@ extension OfferingsResponse {
                           platformProductPlanIdentifier: nil,
                           webCheckoutUrl: nil)
                   ],
-                  hasPaywallComponents: false,
                   webCheckoutUrl: nil)
         ],
         placements: nil,
-        targeting: nil,
-        uiConfig: nil
+        targeting: nil
     )
 
 }

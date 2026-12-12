@@ -127,8 +127,7 @@ final class WorkflowPrewarmingWorkload {
             currentOfferingId: self.offeringIDs.first,
             offerings: [],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         return Offerings(
             offerings: Dictionary(uniqueKeysWithValues: offerings.map { ($0.identifier, $0) }),

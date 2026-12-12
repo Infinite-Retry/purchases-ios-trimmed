@@ -34,15 +34,12 @@ class HTTPRequestTests: TestCase {
         .postOfferForSigning,
         .postReceiptData,
         .postSubscriberAttributes(appUserID: userID),
-        .postRedeemWebPurchase,
         .health,
         .getProductEntitlementMapping,
-        .rewardVerificationStatus(appUserID: userID, clientTransactionID: clientTransactionID, adUnitID: nil),
         .remoteConfig(domain: "app"),
         .postExternalPurchaseToken,
         .getVirtualCurrencies(appUserID: userID),
         .spendVirtualCurrencies,
-        .postCreateTicket,
         .isPurchaseAllowedByRestoreBehavior(appUserID: userID)
     ]
     private static let unauthenticatedPaths: Set<HTTPRequest.Path> = [
@@ -57,7 +54,6 @@ class HTTPRequestTests: TestCase {
         .getCustomerInfo(appUserID: userID),
         .logIn,
         .postReceiptData,
-        .postRedeemWebPurchase,
         .health,
         .getOfferings(appUserID: userID),
         .appHealthReport(appUserID: userID),
@@ -66,17 +62,14 @@ class HTTPRequestTests: TestCase {
         .getVirtualCurrencies(appUserID: userID),
         .spendVirtualCurrencies,
         .isPurchaseAllowedByRestoreBehavior(appUserID: userID),
-        .rewardVerificationStatus(appUserID: userID, clientTransactionID: clientTransactionID, adUnitID: nil),
         .remoteConfig(domain: "app")
     ]
     private static let pathsThatRequireNonce: Set<HTTPRequest.Path> = [
         .getCustomerInfo(appUserID: userID),
         .logIn,
         .postReceiptData,
-        .postRedeemWebPurchase,
         .health,
         .remoteConfig(domain: "app"),
-        .rewardVerificationStatus(appUserID: userID, clientTransactionID: clientTransactionID, adUnitID: nil),
         .appHealthReportAvailability(appUserID: userID),
         .getVirtualCurrencies(appUserID: userID),
         .spendVirtualCurrencies,
@@ -316,9 +309,7 @@ class HTTPRequestTests: TestCase {
     func testWebBillingPathsUseAPISources() {
         let paths: [HTTPRequest.Path] = [
             .getWebOfferingProducts(appUserID: Self.userID),
-            .getWebBillingProducts(userId: Self.userID, productIds: ["product_1"]),
-            .postHostedCheckout,
-            .getHostedCheckoutStatus(operationSessionID: "opsession_123", appUserID: Self.userID)
+            .getWebBillingProducts(userId: Self.userID, productIds: ["product_1"])
         ]
         for path in paths {
             expect(path.usesAPISources).to(beTrue(), description: "Path '\(path)' should use API sources")
@@ -388,69 +379,6 @@ class HTTPRequestTests: TestCase {
         expect(path.relativeIAMPath) == "/rcbilling/v1/customer/products?"
     }
 
-    func testHostedCheckoutRelativePathNamesTheEndpoint() {
-        let path = HTTPRequest.Path.postHostedCheckout
-
-        expect(path.relativePath) == "/rcbilling/v1/hosted-checkout"
-    }
-
-    /// The customer is named in the body, so there is nothing for the IAM path to leave out.
-    func testHostedCheckoutRelativeIAMPathIsTheSameAsTheRelativePath() {
-        let path = HTTPRequest.Path.postHostedCheckout
-
-        expect(path.relativeIAMPath) == path.relativePath
-    }
-
-    func testHostedCheckoutIsAuthenticatedAndSendsNoEtag() {
-        let path = HTTPRequest.Path.postHostedCheckout
-
-        expect(path.authenticated).to(beTrue())
-        expect(path.shouldSendEtag).to(beFalse())
-    }
-
-    func testHostedCheckoutURL() {
-        let path = HTTPRequest.Path.postHostedCheckout
-
-        expect(path.url(preferIAMPath: false)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/hosted-checkout"
-        expect(path.url(preferIAMPath: true)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/hosted-checkout"
-    }
-
-    func testHostedCheckoutStatusRelativePathNamesTheSessionAndTheCustomer() {
-        let path = HTTPRequest.Path.getHostedCheckoutStatus(operationSessionID: "opsession_123",
-                                                            appUserID: Self.userID)
-
-        expect(path.relativePath) == "/rcbilling/v1/hosted-checkout/opsession_123?app_user_id=\(Self.userID)"
-    }
-
-    /// The backend reads `app_user_id` from the query string, where a literal `+` arrives as a space.
-    func testHostedCheckoutStatusEscapesAnAppUserIDThatLooksLikeAnEmail() {
-        let path = HTTPRequest.Path.getHostedCheckoutStatus(operationSessionID: "opsession_123",
-                                                            appUserID: "user+plus@example.com")
-
-        expect(path.relativePath) ==
-            "/rcbilling/v1/hosted-checkout/opsession_123?app_user_id=user%2Bplus@example.com"
-    }
-
-    func testHostedCheckoutStatusIsAuthenticatedAndSendsNoEtag() {
-        let path = HTTPRequest.Path.getHostedCheckoutStatus(operationSessionID: "opsession_123",
-                                                            appUserID: Self.userID)
-
-        expect(path.authenticated).to(beTrue())
-        expect(path.shouldSendEtag).to(beFalse())
-    }
-
-    func testHostedCheckoutStatusURL() {
-        let path = HTTPRequest.Path.getHostedCheckoutStatus(operationSessionID: "opsession_123",
-                                                            appUserID: Self.userID)
-
-        expect(path.url(preferIAMPath: false)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/hosted-checkout/opsession_123?app_user_id=\(Self.userID)"
-        expect(path.url(preferIAMPath: true)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/hosted-checkout/opsession_123?app_user_id=\(Self.userID)"
-    }
-
     func testWebBillingPathsURLPreferringIAMPathUsesIAMRelativePath() {
         let offeringProductsPath = HTTPRequest.Path.getWebOfferingProducts(appUserID: Self.userID)
         let productsPath = HTTPRequest.Path.getWebBillingProducts(
@@ -467,15 +395,6 @@ class HTTPRequestTests: TestCase {
             == "https://api.revenuecat.com/rcbilling/v1/customer/products?id=product_1"
         expect(productsPath.url(preferIAMPath: false)?.absoluteString)
             == "https://api.revenuecat.com/rcbilling/v1/subscribers/\(Self.userID)/products?id=product_1"
-    }
-
-    func testNonMainPathsDoNotUseAPISources() {
-        let paths: [HTTPRequest.Path] = [
-            .postDiagnostics
-        ]
-        for path in paths {
-            expect(path.usesAPISources).to(beFalse(), description: "Path '\(path)' should not use API sources")
-        }
     }
 
     func testAddNonceIfRequiredWithExistingNonceDoesNotReplaceNonce() throws {
@@ -602,56 +521,12 @@ class HTTPRequestTests: TestCase {
         .appHealthReport(appUserID: userID): "customer/health_report",
         .appHealthReportAvailability(appUserID: userID): "subscribers/\(userID)/health_report_availability",
         .getProductEntitlementMapping: "product_entitlement_mapping",
-        .getCustomerCenterConfig(appUserID: userID): "customer/customercenter",
         .getVirtualCurrencies(appUserID: userID): "customer/virtual_currencies",
-        .postRedeemWebPurchase: "subscribers/redeem_purchase",
         .spendVirtualCurrencies: "customer/virtual_currencies/spend",
         .postExternalPurchaseToken: "external_purchase_tokens",
-        .postCreateTicket: "customercenter/support/create-ticket",
         .isPurchaseAllowedByRestoreBehavior(appUserID: userID): "customer/restore/eligibility",
-        .rewardVerificationStatus(appUserID: userID, clientTransactionID: clientTransactionID, adUnitID: nil):
-            "subscribers/\(userID)/ads/reward_verifications/\(clientTransactionID)",
         .remoteConfig(domain: "app"): "config/app"
     ]
-
-    func testRewardVerificationStatusPathIncludesAdUnitIDQueryParameter() {
-        let path: HTTPRequest.Path = .rewardVerificationStatus(
-            appUserID: Self.userID,
-            clientTransactionID: Self.clientTransactionID,
-            adUnitID: "ad_unit"
-        )
-        let expected = "/v1/subscribers/\(Self.userID)/ads/reward_verifications/\(Self.clientTransactionID)"
-            + "?ad_unit_id=ad_unit"
-
-        expect(path.relativePath) == expected
-        expect(path.relativeIAMPath) == expected
-    }
-
-    func testRewardVerificationStatusPathKeepsAdUnitIDSlashAndPercentEncodesUnsafeCharacters() {
-        let path: HTTPRequest.Path = .rewardVerificationStatus(
-            appUserID: Self.userID,
-            clientTransactionID: Self.clientTransactionID,
-            adUnitID: "ca-app-pub-123/456 é"
-        )
-
-        expect(path.relativePath) == "/v1/subscribers/\(Self.userID)/ads/reward_verifications/"
-            + "\(Self.clientTransactionID)?ad_unit_id=ca-app-pub-123/456%20%C3%A9"
-    }
-
-    func testRewardVerificationStatusPathOmitsAdUnitIDWhenMissingOrEmpty() {
-        let expected = "/v1/subscribers/\(Self.userID)/ads/reward_verifications/\(Self.clientTransactionID)"
-
-        for adUnitID in [nil, "", "  "] {
-            let path: HTTPRequest.Path = .rewardVerificationStatus(
-                appUserID: Self.userID,
-                clientTransactionID: Self.clientTransactionID,
-                adUnitID: adUnitID
-            )
-
-            expect(path.relativePath) == expected
-            expect(path.relativeIAMPath) == expected
-        }
-    }
 
     func testRelativeIAMPathMatchesExpectedComponentPerPath() {
         for (path, expectedComponent) in Self.iamPathComponentsByPath {

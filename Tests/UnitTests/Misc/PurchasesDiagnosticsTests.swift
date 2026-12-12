@@ -42,8 +42,7 @@ class PurchasesDiagnosticsTests: TestCase {
                   contents: Offerings.Contents(response: OfferingsResponse(currentOfferingId: nil,
                                                                            offerings: [],
                                                                            placements: nil,
-                                                                           targeting: nil,
-                                                                           uiConfig: nil),
+                                                                           targeting: nil),
                                                httpResponseOriginalSource: .mainServer),
                   loadedFromDiskCache: false)
         )

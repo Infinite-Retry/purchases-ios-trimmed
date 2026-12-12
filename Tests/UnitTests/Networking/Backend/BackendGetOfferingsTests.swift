@@ -66,45 +66,6 @@ class BackendGetOfferingsTests: BaseBackendTests {
         expect(self.httpClient.calls).toEventually(haveCount(1))
     }
 
-    func testGetOfferingsCoalescesConcurrentRequestsAndPreservesPaywallMarker() throws {
-        self.httpClient.disableSnapshotTesting()
-        let responseData = try BaseHTTPResponseTest.data(for: "OfferingsWithPaywallComponents")
-        self.httpClient.mock(
-            requestPath: .getOfferings(appUserID: Self.userID),
-            response: .init(
-                statusCode: .success,
-                body: responseData,
-                delay: .milliseconds(10),
-                isFallbackUrlResponse: true
-            )
-        )
-
-        let firstResult: Atomic<Result<OfferingsFetchResult, BackendError>?> = nil
-        let secondResult: Atomic<Result<OfferingsFetchResult, BackendError>?> = nil
-
-        self.offerings.getOfferings(
-            appUserID: Self.userID,
-            isAppBackgrounded: false
-        ) { firstResult.value = $0 }
-        self.offerings.getOfferings(
-            appUserID: Self.userID,
-            isAppBackgrounded: false
-        ) { secondResult.value = $0 }
-
-        expect(firstResult.value).toEventuallyNot(beNil())
-        expect(secondResult.value).toEventuallyNot(beNil())
-        expect(self.httpClient.calls).to(haveCount(1))
-
-        let firstFetchResult = try XCTUnwrap(firstResult.value?.value)
-        let secondFetchResult = try XCTUnwrap(secondResult.value?.value)
-        expect(firstFetchResult.contents.response.offerings.first?.paywallComponents).to(beNil())
-        expect(firstFetchResult.contents.response.offerings.first?.hasPaywallComponents) == true
-        expect(firstFetchResult.rawResponseData) == responseData
-        expect(secondFetchResult.rawResponseData) == responseData
-        expect(firstFetchResult.contents.originalSource) == .fallbackUrl
-        expect(secondFetchResult.contents.originalSource) == .fallbackUrl
-    }
-
     func testGetOfferingsDeliversMalformedResponseErrorToConcurrentCallbacks() {
         self.httpClient.disableSnapshotTesting()
         self.httpClient.mock(

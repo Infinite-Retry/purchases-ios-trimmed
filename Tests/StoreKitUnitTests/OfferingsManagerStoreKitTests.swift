@@ -116,8 +116,7 @@ private extension OfferingsManagerStoreKitTests {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
     }
 

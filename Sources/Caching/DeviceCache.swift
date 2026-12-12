@@ -132,9 +132,6 @@ class DeviceCache {
             userDefaults.removeObject(
                 forKey: CacheKey.customerInfo(oldAppUserID)
             )
-            userDefaults.removeObject(
-                forKey: CacheKey.subscriberDimensions(oldAppUserID)
-            )
 
             // Clear CustomerInfo cache timestamp for oldAppUserID.
             userDefaults.removeObject(forKey: CacheKey.customerInfoLastUpdated(oldAppUserID))
@@ -180,36 +177,6 @@ class DeviceCache {
         self.userDefaults.write {
             $0.set(customerInfo, forKey: CacheKey.customerInfo(appUserID))
             Self.setCustomerInfoCacheTimestampToNow($0, appUserID: appUserID)
-        }
-    }
-
-    // MARK: - Subscriber dimensions
-
-    func cachedSubscriberDimensions(appUserID: String) -> CachedSubscriberDimensions? {
-        return self.userDefaults.read { defaults -> CachedSubscriberDimensions? in
-            guard let data = defaults.data(forKey: CacheKey.subscriberDimensions(appUserID)) else { return nil }
-
-            return try? JSONDecoder.default.decode(CachedSubscriberDimensions.self, jsonData: data)
-        }
-    }
-
-    func cache(subscriberDimensions: Data, asOf: UInt64, appUserID: String) {
-        guard let data = try? JSONEncoder.default.encode(
-            value: CachedSubscriberDimensions(data: subscriberDimensions, asOf: asOf)
-        ) else { return }
-
-        self.userDefaults.write {
-            $0.set(data, forKey: CacheKey.subscriberDimensions(appUserID))
-        }
-    }
-
-    func clearSubscriberDimensions(appUserID: String, ifNotNewerThan supersededAt: UInt64) {
-        self.userDefaults.write { defaults in
-            guard let data = defaults.data(forKey: CacheKey.subscriberDimensions(appUserID)),
-                  let cached = try? JSONDecoder.default.decode(CachedSubscriberDimensions.self, jsonData: data),
-                  cached.asOf <= supersededAt else { return }
-
-            defaults.removeObject(forKey: CacheKey.subscriberDimensions(appUserID))
         }
     }
 
@@ -651,7 +618,6 @@ class DeviceCache {
 
         case customerInfo(String)
         case customerInfoLastUpdated(String)
-        case subscriberDimensions(String)
         case offerings(String)
         case legacySubscriberAttributes(String)
         case attributionDataDefaults(String)
@@ -664,7 +630,6 @@ class DeviceCache {
             switch self {
             case let .customerInfo(userID): return "\(Self.base)purchaserInfo.\(userID)"
             case let .customerInfoLastUpdated(userID): return "\(Self.base)purchaserInfoLastUpdated.\(userID)"
-            case let .subscriberDimensions(userID): return "\(Self.base)subscriberDimensions.\(userID)"
             case let .offerings(userID): return "\(Self.base)offerings.\(userID)"
             case let .legacySubscriberAttributes(userID): return "\(Self.legacySubscriberAttributesBase)\(userID)"
             case let .attributionDataDefaults(userID): return "\(Self.base)attribution.\(userID)"
@@ -678,13 +643,6 @@ class DeviceCache {
         }
 
     }
-
-}
-
-struct CachedSubscriberDimensions: Codable, Equatable, Sendable {
-
-    let data: Data
-    let asOf: UInt64
 
 }
 

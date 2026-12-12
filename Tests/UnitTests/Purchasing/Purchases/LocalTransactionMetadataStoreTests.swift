@@ -363,23 +363,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
         expect(retrieved?.transactionData.presentedOfferingContext?.traceID) == "trace"
     }
 
-    func testMetadataDecodingSupportsRecordsWithoutCheckpointIdentifier() throws {
-        let metadata = self.createCompleteTestMetadata()
-        let encoded = try JSONEncoder.default.encode(metadata)
-        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        var transactionData = try XCTUnwrap(
-            object["purchased_transaction_data_wrapper"] as? [String: Any]
-        )
-        transactionData.removeValue(forKey: "checkpoint_identifier")
-        object["purchased_transaction_data_wrapper"] = transactionData
-
-        let legacyData = try JSONSerialization.data(withJSONObject: object)
-        let decoded = try JSONDecoder.default.decode(LocalTransactionMetadata.self, from: legacyData)
-
-        expect(decoded.transactionData.presentedOfferingContext?.offeringIdentifier) == "test_offering"
-        expect(decoded.transactionData.presentedOfferingContext?.checkpointIdentifier).to(beNil())
-    }
-
     // MARK: - Helper methods
 
     private func createTestMetadata(
@@ -435,7 +418,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
                 placementIdentifier: "test_placement",
                 targetingContext: nil
             ).withCheckpointIdentifier("checkout", traceID: "trace"),
-            presentedPaywall: nil,
             unsyncedAttributes: ["key": .init(attribute: .email, value: "test@example.com")],
             metadata: ["custom_key": "custom_value"],
             aadAttributionToken: "test_token",
@@ -1033,7 +1015,6 @@ class LocalTransactionMetadataStoreE2ETests: TestCase {
                 placementIdentifier: "integration_placement",
                 targetingContext: .init(revision: 42, ruleId: "rule_integration_123")
             ).withCheckpointIdentifier("integration_checkpoint", traceID: nil),
-            presentedPaywall: nil,
             unsyncedAttributes: nil,
             metadata: ["integration_key": "integration_value", "another_key": "another_value"],
             aadAttributionToken: "integration_attribution_token",

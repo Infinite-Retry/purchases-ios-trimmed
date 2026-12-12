@@ -33,7 +33,7 @@ final class APISourceFailoverTests: TestCase {
 
     func testCurrentSourceIsNilForPathsThatDoNotUseAPISources() {
         let provider = RecordingSourceProvider(urls: ["https://a.revenuecat.com/"])
-        let path: HTTPRequest.Path = .postDiagnostics
+        let path: HTTPRequest.Path = .remoteConfigFallback(domain: "app")
 
         expect(Self.failover(provider).currentSource(for: path, isFallbackAttempt: false)).to(beNil())
     }

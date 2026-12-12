@@ -43,12 +43,6 @@ class BasePurchasesTests: TestCase {
         self.storeKit1Wrapper = MockStoreKit1Wrapper(observerMode: self.systemInfo.observerMode)
         self.deviceCache = MockDeviceCache(systemInfo: self.systemInfo,
                                            userDefaults: self.userDefaults)
-        self.paywallCache = .init()
-        if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-            self.eventsManager = MockEventsManager()
-        } else {
-            self.eventsManager = nil
-        }
         self.requestFetcher = MockRequestFetcher()
         self.purchasedProductsFetcher = .init()
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
@@ -86,9 +80,8 @@ class BasePurchasesTests: TestCase {
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: MockDateProvider(stubbedNow: MockBackend.referenceDate))
-        self.backend = MockBackend(backendConfig: config,
-                                   attributionFetcher: self.attributionFetcher,
-                                   mockAdsAPI: MockAdsAPI())
+        self.backend = MockBackend(mockBackendConfig: config,
+                                   attributionFetcher: self.attributionFetcher)
         self.subscriberAttributesManager = MockSubscriberAttributesManager(
             backend: self.backend,
             deviceCache: self.deviceCache,
@@ -136,9 +129,6 @@ class BasePurchasesTests: TestCase {
         self.mockVirtualCurrencyManager = MockVirtualCurrencyManager()
         self.storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: self.systemInfo)
         self.mockRemoteConfigManager = MockRemoteConfigManager()
-        self.webPurchaseRedemptionHelper = .init(backend: self.backend,
-                                                 identityManager: self.identityManager,
-                                                 customerInfoManager: self.customerInfoManager)
 
         self.addTeardownBlock {
             weak var purchases = self.purchases
@@ -177,8 +167,6 @@ class BasePurchasesTests: TestCase {
     var userDefaults: UserDefaults! = nil
     let offeringsFactory = MockOfferingsFactory()
     var deviceCache: MockDeviceCache!
-    var paywallCache: MockPaywallCacheWarming!
-    private var eventsManager: EventsManagerType?
     var subscriberAttributesManager: MockSubscriberAttributesManager!
     var attribution: Attribution!
     var identityManager: MockIdentityManager!
@@ -206,7 +194,6 @@ class BasePurchasesTests: TestCase {
     var mockStoreMessagesHelper: MockStoreMessagesHelper!
     var mockWinBackOfferEligibilityCalculator: MockWinBackOfferEligibilityCalculator!
     var storeKit2ProductPurchaser: StoreKit2ProductPurchaser!
-    var webPurchaseRedemptionHelper: WebPurchaseRedemptionHelper!
     var diagnosticsTracker: DiagnosticsTrackerType?
     var mockVirtualCurrencyManager: MockVirtualCurrencyManager!
     var mockRemoteConfigManager: MockRemoteConfigManager!
@@ -245,13 +232,6 @@ class BasePurchasesTests: TestCase {
         )
     }
 
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    var mockEventsManager: MockEventsManager {
-        get throws {
-            return try XCTUnwrap(self.eventsManager as? MockEventsManager)
-        }
-    }
-
     func setupPurchases(
         automaticCollection: Bool = false,
         withDelegate: Bool = true
@@ -281,12 +261,8 @@ class BasePurchasesTests: TestCase {
     func initializePurchasesInstance(
         appUserId: String?,
         withDelegate: Bool = true,
-        checkpointResolver: CheckpointWorkflowResolver = DisabledCheckpointWorkflowResolver(),
         dateProvider: DateProvider = DateProvider(),
-        webBundleEventBus: WebBundleEventBus = .shared,
-        paywallCache: PaywallCacheWarmingType? = nil,
         sdkSettingsConfigProvider: SDKSettingsConfigProviderType? = nil,
-        subscriberDimensionsConfigProvider: SubscriberDimensionsConfigProviderType? = nil,
         currentConfiguration: Configuration? = nil
     ) {
         self.purchasesOrchestrator = PurchasesOrchestrator(
@@ -311,10 +287,7 @@ class BasePurchasesTests: TestCase {
             storeMessagesHelper: self.mockStoreMessagesHelper,
             diagnosticsTracker: self.diagnosticsTracker,
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
-            eventsManager: self.eventsManager,
             storeKit2ProductPurchaser: self.storeKit2ProductPurchaser,
-            webPurchaseRedemptionHelper: self.webPurchaseRedemptionHelper,
-            checkpointResolver: checkpointResolver,
             dateProvider: dateProvider
         )
         self.groupEligibilityCache = .init()
@@ -356,31 +329,17 @@ class BasePurchasesTests: TestCase {
                                    systemInfo: self.systemInfo,
                                    offeringsFactory: self.offeringsFactory,
                                    deviceCache: self.deviceCache,
-                                   paywallCache: paywallCache ?? self.paywallCache,
                                    identityManager: self.identityManager,
                                    tokenManager: self.tokenManager,
                                    subscriberAttributes: self.attribution,
                                    operationDispatcher: self.mockOperationDispatcher,
                                    customerInfoManager: self.customerInfoManager,
-                                   eventsManager: self.eventsManager,
                                    productsManager: self.mockProductsManager,
                                    offeringsManager: self.mockOfferingsManager,
-                                   workflowManager: WorkflowManager(
-                                    workflowsConfigProvider: WorkflowsConfigProvider(
-                                        manager: self.mockRemoteConfigManager
-                                    ),
-                                    paywallCache: paywallCache ?? self.paywallCache,
-                                    operationDispatcher: self.mockOperationDispatcher
-                                   ),
                                    remoteConfigManager: self.mockRemoteConfigManager,
-                                   checkpointsConfigProvider: CheckpointsConfigProvider(
-                                    manager: self.mockRemoteConfigManager
-                                   ),
                                    sdkSettingsConfigProvider: sdkSettingsConfigProvider ?? SDKSettingsConfigProvider(
                                     manager: self.mockRemoteConfigManager
                                    ),
-                                   subscriberDimensionsConfigProvider: subscriberDimensionsConfigProvider
-                                   ?? SubscriberDimensionsConfigProvider(manager: self.mockRemoteConfigManager),
                                    offlineEntitlementsManager: self.mockOfflineEntitlementsManager,
                                    purchasesOrchestrator: self.purchasesOrchestrator,
                                    purchasedProductsFetcher: self.mockPurchasedProductsFetcher,
@@ -390,8 +349,7 @@ class BasePurchasesTests: TestCase {
                                    virtualCurrencyManager: self.mockVirtualCurrencyManager,
                                    healthManager: healthManager,
                                    transactionMetadataSyncHelper: transactionMetadataSyncHelper,
-                                   currentConfiguration: currentConfiguration,
-                                   webBundleEventBus: webBundleEventBus)
+                                   currentConfiguration: currentConfiguration)
 
         self.purchasesOrchestrator.delegate = self.purchases
 
@@ -518,9 +476,8 @@ extension BasePurchasesTests {
         /// Tracks the order in which backend methods are called.
         var callOrder: [MockBackendOperation] = []
 
-        convenience init(backendConfig: BackendConfiguration,
-                         attributionFetcher: AttributionFetcher,
-                         mockAdsAPI: MockAdsAPI) {
+        convenience init(mockBackendConfig backendConfig: BackendConfiguration,
+                         attributionFetcher: AttributionFetcher) {
             let customer = CustomerAPI(backendConfig: backendConfig, attributionFetcher: attributionFetcher)
             let identity = IdentityAPI(backendConfig: backendConfig)
             let token = TokenAPI(backendConfig: backendConfig)
@@ -528,8 +485,6 @@ extension BasePurchasesTests {
             let webBilling = MockWebBillingAPI(lanes: BackendLanes(configuration: backendConfig))
             let offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
             let internalAPI = InternalAPI(backendConfig: backendConfig)
-            let customerCenterConfig = CustomerCenterConfigAPI(backendConfig: backendConfig)
-            let redeemWebPurchaseAPI = RedeemWebPurchaseAPI(backendConfig: backendConfig)
             let externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: backendConfig)
             let virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
             let remoteConfigAPI = RemoteConfigAPI(backendConfig: backendConfig)
@@ -542,11 +497,8 @@ extension BasePurchasesTests {
                       webBillingAPI: webBilling,
                       offlineEntitlements: offlineEntitlements,
                       internalAPI: internalAPI,
-                      customerCenterConfig: customerCenterConfig,
-                      redeemWebPurchaseAPI: redeemWebPurchaseAPI,
                       externalPurchaseTokenAPI: externalPurchaseTokenAPI,
                       virtualCurrenciesAPI: virtualCurrenciesAPI,
-                      adsAPI: mockAdsAPI,
                       remoteConfigAPI: remoteConfigAPI)
         }
 
@@ -967,9 +919,6 @@ private extension BasePurchasesTests {
         self.mockBeginRefundRequestHelper = nil
         self.purchasesOrchestrator = nil
         self.deviceCache = nil
-        self.paywallCache = nil
-        self.eventsManager = nil
-        self.webPurchaseRedemptionHelper = nil
         self.mockRemoteConfigManager = nil
         self.transactionMetadataSyncHelper = nil
         self.mockLocalTransactionMetadataStore = nil

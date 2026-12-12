@@ -47,11 +47,8 @@ class MockBackend: Backend {
         let offlineEntitlements = MockOfflineEntitlementsAPI()
         let customer = CustomerAPI(backendConfig: backendConfig, attributionFetcher: attributionFetcher)
         let internalAPI = InternalAPI(backendConfig: backendConfig)
-        let customerCenterConfig = CustomerCenterConfigAPI(backendConfig: backendConfig)
-        let redeemWebPurchaseAPI = MockRedeemWebPurchaseAPI()
         let externalPurchaseTokenAPI = MockExternalPurchaseTokenAPI()
         let virtualCurrenciesAPI = MockVirtualCurrenciesAPI()
-        let adsAPI = MockAdsAPI()
         let remoteConfigAPI = RemoteConfigAPI(backendConfig: backendConfig)
 
         self.init(lanes: BackendLanes(configuration: backendConfig),
@@ -62,11 +59,8 @@ class MockBackend: Backend {
                   webBillingAPI: webBilling,
                   offlineEntitlements: offlineEntitlements,
                   internalAPI: internalAPI,
-                  customerCenterConfig: customerCenterConfig,
-                  redeemWebPurchaseAPI: redeemWebPurchaseAPI,
                   externalPurchaseTokenAPI: externalPurchaseTokenAPI,
                   virtualCurrenciesAPI: virtualCurrenciesAPI,
-                  adsAPI: adsAPI,
                   remoteConfigAPI: remoteConfigAPI)
     }
 

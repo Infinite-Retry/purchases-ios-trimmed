@@ -577,25 +577,6 @@ class CustomerInfoManagerTests: BaseCustomerInfoManagerTests {
         expect(self.mockDeviceCache.cacheCustomerInfoCount) == 1
     }
 
-    func testCachingCustomerInfoDoesNotCacheSubscriberDimensions() throws {
-        let info = try CustomerInfo(data: [
-            "request_date": "2026-10-02T10:00:00Z",
-            "dimensions": ["country": "NL"],
-            "as_of": 1_000,
-            "subscriber": [
-                "original_app_user_id": Self.appUserID,
-                "first_seen": "2026-10-02T10:00:00Z",
-                "subscriptions": [String: Any](),
-                "other_purchases": [String: Any](),
-                "original_application_version": NSNull()
-            ] as [String: Any]
-        ])
-
-        self.customerInfoManager.cache(customerInfo: info, appUserID: Self.appUserID)
-
-        expect(self.mockDeviceCache.cachedSubscriberDimensions(appUserID: Self.appUserID)).to(beNil())
-    }
-
     func testCachesCustomerInfoWithVerifiedEntitlements() throws {
         let appUserID = "myUser"
         let info = self.mockCustomerInfo.copy(with: .verified, httpResponseOriginalSource: .mainServer)

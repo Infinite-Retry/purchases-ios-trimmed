@@ -599,283 +599,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
 
     // MARK: - Paywalls
 
-    func testPurchaseWithPresentedPaywall() async throws {
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        let product = try await self.fetchSk2Product()
-
-        _ = try await self.orchestrator.purchase(sk2Product: product,
-                                                 package: nil,
-                                                 promotionalOffer: nil,
-                                                 winBackOffer: nil,
-                                                 introductoryOfferEligibilityJWS: nil,
-                                                 billingPlanType: nil,
-                                                 promotionalOfferOptions: nil)
-
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
-
-    func testPurchaseWithPaywallEventPassedAsParameter() async throws {
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        let product = try await self.fetchSk2Product()
-        let paywallEvent = PaywallEvent.purchaseInitiated(
-            Self.paywallEventCreationData,
-            Self.paywallEventWithPurchaseInfo
-        )
-
-        _ = try await self.orchestrator.purchase(
-            sk2Product: product,
-            package: nil,
-            promotionalOffer: nil,
-            winBackOffer: nil,
-            introductoryOfferEligibilityJWS: nil,
-            billingPlanType: nil,
-            promotionalOfferOptions: nil,
-            paywallEvent: paywallEvent
-        )
-
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
-
-    func testPurchaseFailureClearsPresentedPaywall() async throws {
-        try AvailabilityChecks.iOS17APIAvailableOrSkipTest()
-        #if compiler(>=5.9)
-        if #available(iOS 17.0, tvOS 17.0, macOS 14.0, watchOS 10.0, *) {
-            try await self.testSession.setSimulatedError(.generic(.unknown), forAPI: .purchase)
-        }
-        #endif
-
-        let product = try await self.fetchSk2Product()
-
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-
-        _ = try? await self.orchestrator.purchase(
-            sk2Product: product,
-            package: nil,
-            promotionalOffer: nil,
-            winBackOffer: nil,
-            introductoryOfferEligibilityJWS: nil,
-            billingPlanType: nil,
-            promotionalOfferOptions: nil
-        )
-
-        // Simulate clearing the cache (as PurchaseHandler would do on purchaseError)
-        self.orchestrator.clearCachedPurchaseData(productIdentifier: Self.testProductId)
-
-        #if compiler(>=5.9)
-        if #available(iOS 17.0, tvOS 17.0, macOS 14.0, watchOS 10.0, *) {
-            try await self.testSession.setSimulatedError(nil, forAPI: .purchase)
-        }
-        #endif
-        self.testSession.resetToDefaultState()
-        self.testSession.disableDialogs = true
-//        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-        _ = try await self.orchestrator.purchase(
-            sk2Product: product,
-            package: nil,
-            promotionalOffer: nil,
-            winBackOffer: nil,
-            introductoryOfferEligibilityJWS: nil,
-            billingPlanType: nil,
-            promotionalOfferOptions: nil
-        )
-
-        // After purchaseError clears the cache, the second purchase should have no paywall data
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData).toNot(beNil())
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
-    func testCancelEventClearsPresentedPaywall() async throws {
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        let product = try await self.fetchSk2Product()
-
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        // Simulate clearing the cache (as PurchaseHandler would do on cancel)
-        self.orchestrator.clearCachedPurchaseData(productIdentifier: Self.testProductId)
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-        _ = try await self.orchestrator.purchase(
-            sk2Product: product,
-            package: nil,
-            promotionalOffer: nil,
-            winBackOffer: nil,
-            introductoryOfferEligibilityJWS: nil,
-            billingPlanType: nil,
-            promotionalOfferOptions: nil
-        )
-
-        // Verify the backend was called
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // After cancel clears the cache, the purchase should have no paywall data
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
-    func testPurchaseWithDifferentProductDoesNotIncludePaywallData() async throws {
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Track a purchaseInitiated event with a DIFFERENT product ID
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithDifferentProductId
-            ),
-            productIdentifier: Self.testDifferentProductId
-        )
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        let product = try await self.fetchSk2Product()
-
-        _ = try await self.orchestrator.purchase(sk2Product: product,
-                                                 package: nil,
-                                                 promotionalOffer: nil,
-                                                 winBackOffer: nil,
-                                                 introductoryOfferEligibilityJWS: nil,
-                                                 billingPlanType: nil,
-                                                 promotionalOfferOptions: nil)
-
-        // Verify the backend was called
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // The paywall data should NOT be included because the product ID doesn't match
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall
-        ).to(beNil())
-    }
-
-    func testCachedPaywallEventIsAttributedRegardlessOfEventCreationDate() async throws {
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Cache a paywall event whose internal creation date is far in the future.
-        // With the unified cache, only the cache insertion date (dateProvider.now()) is used
-        // for the date guard — not the event's own creation date.
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationDataInFuture,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(try await self.simulateAnyPurchase())
-
-        let product = try await self.fetchSk2Product()
-
-        _ = try await self.orchestrator.purchase(sk2Product: product,
-                                                 package: nil,
-                                                 promotionalOffer: nil,
-                                                 winBackOffer: nil,
-                                                 introductoryOfferEligibilityJWS: nil,
-                                                 billingPlanType: nil,
-                                                 promotionalOfferOptions: nil)
-
-        expect(self.backend.invokedPostReceiptDataParameters).toNot(beNil())
-        // The paywall IS attributed because the cache date (from dateProvider.now())
-        // is before the transaction's purchase date.
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
-
-    @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
-    func testPurchaseSyncsPaywallEvents() async throws {
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-
-        self.backend.stubbedPostReceiptResult = .success(mockCustomerInfo)
-
-        let transaction = try await createTransaction(productID: Self.consumableProductId, finished: true)
-        let product = try await self.fetchSk2Product(Self.consumableProductId)
-        let package = Package(identifier: "package",
-                              packageType: .custom,
-                              storeProduct: StoreProduct(sk2Product: product),
-                              offeringIdentifier: "offering",
-                              webCheckoutUrl: nil)
-        mockStoreKit2TransactionListener?.mockTransaction = .init(transaction.sk2Transaction)
-        mockStoreKit2TransactionListener?.mockJWSToken = transaction.jwsRepresentation!
-
-        _ = try await orchestrator.purchase(sk2Product: product,
-                                            package: package,
-                                            promotionalOffer: nil,
-                                            introductoryOfferEligibilityJWS: nil,
-                                            billingPlanType: nil,
-                                            promotionalOfferOptions: nil)
-
-        let manager = try self.mockEventsManager
-
-        self.operationDispatcher.invokedDispatchAsyncOnWorkerThread = false
-        try await asyncWait { manager.invokedFlushFeatureEventsWithBackgroundTask.value == true }
-
-        expect(self.operationDispatcher.invokedDispatchAsyncOnWorkerThread) == false
-    }
-
     // MARK: - AdServices and Attributes
 
     func testPurchaseDoesNotPostAdServicesTokenIfNotEnabled() async throws {
@@ -1247,63 +970,7 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         expect(self.backend.invokedPostReceiptDataParameters?.postReceiptSource.initiationSource) == .queue
     }
 
-    func testSK2TransactionListenerDelegateDoesNotIncludePaywallAttributionForImpressions() async throws {
-        self.setUpStoreKit2Listener()
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // No paywall data is cached (only cachePurchaseData caches paywall data)
-
-        let transaction = MockStoreTransaction()
-
-        // Call the delegate method directly (simulating a transaction from the SK2 updates listener)
-        try await self.orchestrator.storeKit2TransactionListener(
-            self.mockStoreKit2TransactionListener!,
-            updatedTransaction: transaction
-        )
-
-        expect(self.backend.invokedPostReceiptData) == true
-        // Paywall attribution should NOT be included because only purchaseInitiated events cache paywall data
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall).to(beNil())
-    }
-
     // MARK: - SK2 Transaction Listener Delegate with paywall/offering attribution
-
-    func testSK2TransactionListenerDelegateIncludesPaywallAttributionInObserverMode() async throws {
-        self.setUpSystemInfo(finishTransactions: false) // Observer mode
-        self.setUpOrchestrator()
-        self.setUpStoreKit2Listener()
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Track a purchaseInitiated event (this caches the paywall data)
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        // Use a transaction with the matching product ID so the paywall is attributed
-        let transaction = MockStoreTransaction(productIdentifier: Self.testProductId)
-
-        try await self.orchestrator.storeKit2TransactionListener(
-            self.mockStoreKit2TransactionListener!,
-            updatedTransaction: transaction
-        )
-
-        expect(self.backend.invokedPostReceiptData) == true
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
 
     func testSK2TransactionListenerDelegateIncludesOfferingContextInObserverMode() async throws {
         self.setUpSystemInfo(finishTransactions: false) // Observer mode
@@ -1318,7 +985,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache the offering context (as StoreView/PurchaseHandler would do)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: Self.testProductId
         )
 
@@ -1336,41 +1002,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         ) == "test_offering"
     }
 
-    func testSK2TransactionListenerDelegateIncludesPaywallAttributionInNonObserverMode() async throws {
-        self.setUpStoreKit2Listener()
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Track a purchaseInitiated event (this caches the paywall data)
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        // Use a transaction with the matching product ID so the paywall is attributed
-        let transaction = MockStoreTransaction(productIdentifier: Self.testProductId)
-
-        // In non-observer mode, the SK2 listener receives transactions from StoreView
-        // and deferred purchases, which should also include paywall attribution.
-        try await self.orchestrator.storeKit2TransactionListener(
-            self.mockStoreKit2TransactionListener!,
-            updatedTransaction: transaction
-        )
-
-        expect(self.backend.invokedPostReceiptData) == true
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-    }
-
     func testSK2TransactionListenerDelegateIncludesOfferingContextInNonObserverMode() async throws {
         self.setUpStoreKit2Listener()
 
@@ -1382,7 +1013,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache the offering context (as StoreView's onInAppPurchaseStart would do)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: Self.testProductId
         )
 
@@ -1507,7 +1137,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         let offeringContext = PresentedOfferingContext(offeringIdentifier: "test_offering")
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: product.id
         )
 
@@ -1552,7 +1181,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         let offeringContext = PresentedOfferingContext(offeringIdentifier: "test_offering")
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: product.id
         )
 
@@ -1605,7 +1233,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         let offeringContext = PresentedOfferingContext(offeringIdentifier: "test_offering")
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: offeringContext,
-            paywallEvent: nil,
             productIdentifier: product.id
         )
 
@@ -1654,14 +1281,12 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache context for product A (the real product)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "offering_a"),
-            paywallEvent: nil,
             productIdentifier: product.id
         )
 
         // Cache context for product B (a different product)
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "offering_b"),
-            paywallEvent: nil,
             productIdentifier: "different_product"
         )
 
@@ -1704,7 +1329,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Simulate a hybrid SDK caching the context via the @_spi(Internal) API
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "hybrid_offering"),
-            paywallEvent: nil,
             productIdentifier: product.id
         )
 
@@ -1804,10 +1428,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Track a purchaseInitiated event and cache an offering context
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
             productIdentifier: Self.testProductId
         )
 
@@ -1824,7 +1444,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
 
         expect(self.backend.invokedPostReceiptData) == true
         // Renewal transactions should NOT include paywall or offering attribution
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall).to(beNil())
         expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext).to(beNil())
     }
 
@@ -1837,10 +1456,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Track a purchaseInitiated event and cache an offering context
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
             productIdentifier: Self.testProductId
         )
 
@@ -1854,7 +1469,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
             updatedTransaction: renewalTransaction
         )
 
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall).to(beNil())
         expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext).to(beNil())
 
         // Now the actual purchase arrives — the cached data should still be available
@@ -1867,9 +1481,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
             updatedTransaction: purchaseTransaction
         )
 
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
         expect(
             self.backend.invokedPostReceiptDataParameters?.transactionData
                 .presentedOfferingContext?.offeringIdentifier
@@ -2343,10 +1954,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Cache both offering context and paywall event AFTER the transaction's purchase date
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
             productIdentifier: Self.testProductId
         )
 
@@ -2359,7 +1966,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Neither offering context nor paywall should be attributed because the
         // transaction's purchase date is before the cache date
         expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedOfferingContext).to(beNil())
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall).to(beNil())
     }
 
     func testSK2TransactionListenerDelegateIncludesAttributionForPurchaseReason() async throws {
@@ -2371,10 +1977,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Track a purchaseInitiated event and cache an offering context
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
             productIdentifier: Self.testProductId
         )
 
@@ -2392,9 +1994,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         expect(self.backend.invokedPostReceiptData) == true
         // Purchase transactions SHOULD include paywall and offering attribution
         expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
             self.backend.invokedPostReceiptDataParameters?.transactionData
                 .presentedOfferingContext?.offeringIdentifier
         ) == "test_offering"
@@ -2409,10 +2008,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // Track a purchaseInitiated event and cache an offering context
         self.orchestrator.cachePurchaseData(
             presentedOfferingContext: PresentedOfferingContext(offeringIdentifier: "test_offering"),
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
             productIdentifier: Self.testProductId
         )
 
@@ -2431,99 +2026,12 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         // When reason is nil, we should still attempt attribution
         // (the product-ID and date matching will prevent false positives)
         expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
             self.backend.invokedPostReceiptDataParameters?.transactionData
                 .presentedOfferingContext?.offeringIdentifier
         ) == "test_offering"
     }
 
     // MARK: - recordPurchase (handleRecordPurchase)
-
-    func testHandleRecordPurchaseIncludesPaywallAttribution() async throws {
-        self.setUpSystemInfo(finishTransactions: false) // Observer mode
-        self.setUpOrchestrator()
-        self.setUpStoreKit2Listener()
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Track a purchaseInitiated event (only purchaseInitiated caches paywall data)
-        self.orchestrator.cachePurchaseData(
-            presentedOfferingContext: nil,
-            paywallEvent: .purchaseInitiated(
-                Self.paywallEventCreationData,
-                Self.paywallEventWithPurchaseInfo
-            ),
-            productIdentifier: Self.testProductId
-        )
-
-        // Perform an actual purchase to get the Product.PurchaseResult
-        let product = try await self.fetchSk2Product()
-        let purchaseResult = try await product.purchase()
-
-        // Verify we got a valid transaction
-        guard case let .success(verificationResult) = purchaseResult,
-              case let .verified(sk2Transaction) = verificationResult else {
-            fail("Expected verified transaction")
-            return
-        }
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(sk2Transaction)
-        mockListener.mockJWSToken = verificationResult.jwsRepresentation
-
-        let transaction = try await self.orchestrator.handleRecordPurchase(purchaseResult)
-
-        expect(transaction).toNot(beNil())
-        expect(self.backend.invokedPostReceiptData) == true
-        // Paywall attribution SHOULD be included for recordPurchase
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.creationData
-        ) == Self.paywallEventCreationData
-        expect(
-            self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall?.data
-        ) == Self.paywallEventWithPurchaseInfo
-        expect(self.backend.invokedPostReceiptDataParameters?.postReceiptSource.initiationSource) == .queue
-    }
-
-    func testHandleRecordPurchaseWithoutPaywall() async throws {
-        self.setUpSystemInfo(finishTransactions: false) // Observer mode
-        self.setUpOrchestrator()
-        self.setUpStoreKit2Listener()
-
-        self.customerInfoManager.stubbedCachedCustomerInfoResult = self.mockCustomerInfo
-        self.backend.stubbedPostReceiptResult = .success(self.mockCustomerInfo)
-
-        // Don't track any paywall
-
-        // Perform an actual purchase to get the Product.PurchaseResult
-        let product = try await self.fetchSk2Product()
-        let purchaseResult = try await product.purchase()
-
-        guard case let .success(verificationResult) = purchaseResult,
-              case let .verified(sk2Transaction) = verificationResult else {
-            fail("Expected verified transaction")
-            return
-        }
-
-        let mockListener = try XCTUnwrap(
-            self.orchestrator.storeKit2TransactionListener as? MockStoreKit2TransactionListener
-        )
-        mockListener.mockTransaction = .init(sk2Transaction)
-        mockListener.mockJWSToken = verificationResult.jwsRepresentation
-
-        let transaction = try await self.orchestrator.handleRecordPurchase(purchaseResult)
-
-        expect(transaction).toNot(beNil())
-        expect(self.backend.invokedPostReceiptData) == true
-        // No paywall was tracked, so presentedPaywall should be nil
-        expect(self.backend.invokedPostReceiptDataParameters?.transactionData.presentedPaywall).to(beNil())
-        expect(self.backend.invokedPostReceiptDataParameters?.postReceiptSource.initiationSource) == .queue
-    }
 
     func testHandleRecordPurchaseUserCancelledReturnsNil() async throws {
         self.setUpSystemInfo(finishTransactions: false) // Observer mode

@@ -34,13 +34,9 @@ class BaseBackendTests: TestCase {
     private(set) var identity: IdentityAPI!
     private(set) var token: TokenAPI!
     private(set) var internalAPI: InternalAPI!
-    private(set) var customerCenterConfig: CustomerCenterConfigAPI!
-    private(set) var redeemWebPurchaseAPI: RedeemWebPurchaseAPI!
     private(set) var externalPurchaseTokenAPI: ExternalPurchaseTokenAPI!
     private(set) var virtualCurrenciesAPI: VirtualCurrenciesAPI!
-    private(set) var adsAPI: AdsAPI!
     private(set) var remoteConfigAPI: RemoteConfigAPI!
-    private(set) var subscriberDimensionsStore: SubscriberDimensionsStore!
 
     static let apiKey = "asharedsecret"
     static let userID = "user"
@@ -77,9 +73,6 @@ class BaseBackendTests: TestCase {
         self.mockProductEntitlementMappingFetcher = MockProductEntitlementMappingFetcher()
         self.mockOfflineCustomerInfoCreator = MockOfflineCustomerInfoCreator()
         self.mockPurchasedProductsFetcher = MockPurchasedProductsFetcher()
-        self.subscriberDimensionsStore = SubscriberDimensionsStore(
-            deviceCache: MockDeviceCache(systemInfo: self.systemInfo)
-        )
 
         let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
                                                     systemInfo: self.systemInfo)
@@ -95,8 +88,7 @@ class BaseBackendTests: TestCase {
 
         let customer = CustomerAPI(
             backendConfig: backendConfig,
-            attributionFetcher: attributionFetcher,
-            subscriberDimensionsStore: self.subscriberDimensionsStore
+            attributionFetcher: attributionFetcher
         )
         self.identity = IdentityAPI(backendConfig: backendConfig)
         self.token = TokenAPI(backendConfig: backendConfig)
@@ -104,11 +96,8 @@ class BaseBackendTests: TestCase {
         self.webBilling = WebBillingAPI(lanes: BackendLanes(configuration: backendConfig))
         self.offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
         self.internalAPI = InternalAPI(backendConfig: backendConfig)
-        self.customerCenterConfig = CustomerCenterConfigAPI(backendConfig: backendConfig)
-        self.redeemWebPurchaseAPI = RedeemWebPurchaseAPI(backendConfig: backendConfig)
         self.externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: backendConfig)
         self.virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
-        self.adsAPI = AdsAPI(backendConfig: backendConfig)
         self.remoteConfigAPI = RemoteConfigAPI(backendConfig: backendConfig)
 
         self.backend = Backend(lanes: BackendLanes(configuration: backendConfig),
@@ -119,11 +108,8 @@ class BaseBackendTests: TestCase {
                                webBillingAPI: self.webBilling,
                                offlineEntitlements: self.offlineEntitlements,
                                internalAPI: self.internalAPI,
-                               customerCenterConfig: self.customerCenterConfig,
-                               redeemWebPurchaseAPI: self.redeemWebPurchaseAPI,
                                externalPurchaseTokenAPI: self.externalPurchaseTokenAPI,
                                virtualCurrenciesAPI: self.virtualCurrenciesAPI,
-                               adsAPI: self.adsAPI,
                                remoteConfigAPI: self.remoteConfigAPI)
     }
 

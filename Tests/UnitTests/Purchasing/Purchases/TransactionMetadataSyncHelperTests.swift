@@ -197,7 +197,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
         ]
         let transactionData = PurchasedTransactionData(
             presentedOfferingContext: nil,
-            presentedPaywall: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
             aadAttributionToken: nil,
@@ -217,7 +216,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
         let adServicesToken = "test_ad_services_token"
         let transactionData = PurchasedTransactionData(
             presentedOfferingContext: nil,
-            presentedPaywall: nil,
             unsyncedAttributes: nil,
             metadata: nil,
             aadAttributionToken: adServicesToken,
@@ -276,7 +274,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
         ]
         let transactionData = PurchasedTransactionData(
             presentedOfferingContext: nil,
-            presentedPaywall: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
             aadAttributionToken: nil,
@@ -308,7 +305,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
         ]
         let transactionData = PurchasedTransactionData(
             presentedOfferingContext: nil,
-            presentedPaywall: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
             aadAttributionToken: nil,

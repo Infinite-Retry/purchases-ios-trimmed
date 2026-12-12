@@ -131,8 +131,7 @@ final class BackendLanesTests: TestCase {
             offlineCustomerInfoCreator: nil,
             diagnosticsTracker: nil,
             apiSourceProvider: nil,
-            timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .default),
-            subscriberDimensionsStore: MockSubscriberDimensionsStore()
+            timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .default)
         )
 
         backend.clearHTTPClientCaches()

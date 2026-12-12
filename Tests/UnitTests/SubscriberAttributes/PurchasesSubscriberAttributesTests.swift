@@ -68,7 +68,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var mockStoreMessagesHelper: MockStoreMessagesHelper!
     var mockWinBackOfferEligibilityCalculator: MockWinBackOfferEligibilityCalculator!
     var storeKit2ProductPurchaser: StoreKit2ProductPurchaser!
-    var webPurchaseRedemptionHelper: WebPurchaseRedemptionHelper!
     var userDefaultsSuiteName: String!
 
     var purchases: Purchases!
@@ -169,9 +168,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
         self.mockStoreMessagesHelper = .init()
         self.mockWinBackOfferEligibilityCalculator = MockWinBackOfferEligibilityCalculator()
         self.storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: systemInfo)
-        self.webPurchaseRedemptionHelper = .init(backend: self.mockBackend,
-                                                 identityManager: self.mockIdentityManager,
-                                                 customerInfoManager: self.customerInfoManager)
     }
 
     override func tearDown() {
@@ -213,9 +209,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
             storeMessagesHelper: self.mockStoreMessagesHelper,
             diagnosticsTracker: nil,
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
-            eventsManager: nil,
-            storeKit2ProductPurchaser: self.storeKit2ProductPurchaser,
-            webPurchaseRedemptionHelper: self.webPurchaseRedemptionHelper)
+            storeKit2ProductPurchaser: self.storeKit2ProductPurchaser)
         let trialOrIntroductoryPriceEligibilityChecker = TrialOrIntroPriceEligibilityChecker(
             systemInfo: systemInfo,
             receiptFetcher: mockReceiptFetcher,
@@ -250,30 +244,15 @@ class PurchasesSubscriberAttributesTests: TestCase {
                               systemInfo: systemInfo,
                               offeringsFactory: mockOfferingsFactory,
                               deviceCache: mockDeviceCache,
-                              paywallCache: MockPaywallCacheWarming(),
                               identityManager: mockIdentityManager,
                               tokenManager: MockTokenManager(),
                               subscriberAttributes: attributes,
                               operationDispatcher: mockOperationDispatcher,
                               customerInfoManager: customerInfoManager,
-                              eventsManager: nil,
                               productsManager: mockProductsManager,
                               offeringsManager: mockOfferingsManager,
-                              workflowManager: WorkflowManager(
-                                workflowsConfigProvider: WorkflowsConfigProvider(
-                                    manager: NoOpRemoteConfigManager()
-                                ),
-                                paywallCache: nil,
-                                operationDispatcher: mockOperationDispatcher
-                              ),
                               remoteConfigManager: NoOpRemoteConfigManager(),
-                              checkpointsConfigProvider: CheckpointsConfigProvider(
-                                manager: NoOpRemoteConfigManager()
-                              ),
                               sdkSettingsConfigProvider: SDKSettingsConfigProvider(
-                                manager: NoOpRemoteConfigManager()
-                              ),
-                              subscriberDimensionsConfigProvider: SubscriberDimensionsConfigProvider(
                                 manager: NoOpRemoteConfigManager()
                               ),
                               offlineEntitlementsManager: mockOfflineEntitlementsManager,
@@ -287,8 +266,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
                               virtualCurrencyManager: self.mockVirtualCurrencyManager,
                               healthManager: healthManager,
                               transactionMetadataSyncHelper: transactionMetadataSyncHelper,
-                              currentConfiguration: nil,
-                              webBundleEventBus: .init()
+                              currentConfiguration: nil
         )
         purchasesOrchestrator.delegate = purchases
         purchases!.delegate = purchasesDelegate

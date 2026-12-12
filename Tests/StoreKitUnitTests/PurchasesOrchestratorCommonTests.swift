@@ -235,23 +235,6 @@ class PurchasesOrchestratorCommonTests: BasePurchasesOrchestratorTests {
 
     // MARK: - Web purchase redemption
 
-    func testRedeemWebPurchaseWiresResultAppropriately() async {
-        self.setUpOrchestrator()
-
-        self.webPurchaseRedemptionHelper.stubbedHandleRedeemWebPurchaseResult = .purchaseBelongsToOtherUser
-
-        var expectedResultCalled = false
-        let result = await self.orchestrator.redeemWebPurchase(.init(redemptionToken: "test-redemption-token"))
-        switch result {
-        case .purchaseBelongsToOtherUser:
-            expectedResultCalled = true
-        default:
-            XCTFail("Unexpected result: \(result)")
-        }
-
-        expect(expectedResultCalled) == true
-    }
-
 }
 
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)

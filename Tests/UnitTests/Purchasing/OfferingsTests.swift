@@ -143,8 +143,7 @@ class OfferingsTests: TestCase {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
 
         expect(response.productIdentifiers) == [
@@ -171,8 +170,7 @@ class OfferingsTests: TestCase {
                           platformProductPlanIdentifier: nil,
                           webCheckoutUrl: nil)
                 ],
-                webCheckoutUrl: nil),
-            uiConfig: nil
+                webCheckoutUrl: nil)
         )
 
         expect(offering).to(beNil())
@@ -207,8 +205,7 @@ class OfferingsTests: TestCase {
                               platformProductPlanIdentifier: nil,
                               webCheckoutUrl: nil)
                     ],
-                    webCheckoutUrl: nil),
-                uiConfig: nil
+                    webCheckoutUrl: nil)
             )
         )
 
@@ -244,8 +241,7 @@ class OfferingsTests: TestCase {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         let offerings = self.offeringsFactory.createOfferings(
             from: [:],
@@ -293,8 +289,7 @@ class OfferingsTests: TestCase {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         let offerings = try XCTUnwrap(
             self.offeringsFactory.createOfferings(
@@ -369,8 +364,7 @@ class OfferingsTests: TestCase {
                                 "placement_name": "offering_b",
                                 "placement_name_with_nil": nil
                               ])),
-            targeting: .init(revision: 1, ruleId: "abc123"),
-            uiConfig: nil
+            targeting: .init(revision: 1, ruleId: "abc123")
         )
         let offerings = try XCTUnwrap(
             self.offeringsFactory.createOfferings(
@@ -456,8 +450,7 @@ class OfferingsTests: TestCase {
                                 "placement_name": "offering_b",
                                 "placement_name_with_nil": nil
                               ])),
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         let offerings = try XCTUnwrap(
             self.offeringsFactory.createOfferings(
@@ -498,8 +491,7 @@ class OfferingsTests: TestCase {
                       ], webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: .init(revision: 1, ruleId: "abc123"),
-            uiConfig: nil
+            targeting: .init(revision: 1, ruleId: "abc123")
         )
         let offerings = try XCTUnwrap(
             self.offeringsFactory.createOfferings(
@@ -583,8 +575,7 @@ class OfferingsTests: TestCase {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
 
         let offerings = try XCTUnwrap(
@@ -683,40 +674,6 @@ class OfferingsTests: TestCase {
         expect(offering.presentedOfferingContext).to(beNil())
     }
 
-    func testWithPresentedCheckpointIdentifierPreservesExistingContext() throws {
-        let context = PresentedOfferingContext(
-            offeringIdentifier: "offering_a",
-            placementIdentifier: "onboarding",
-            targetingContext: .init(revision: 3, ruleId: "rule_abc")
-        ).withWorkflowContext(workflowId: "wrapper", stepId: "offering_step", blobRef: "blob-ref")
-        let package = Package(
-            identifier: "$rc_monthly",
-            packageType: .monthly,
-            storeProduct: StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "monthly")),
-            presentedOfferingContext: context,
-            webCheckoutUrl: nil
-        )
-        let offering = Offering(
-            identifier: "offering_a",
-            serverDescription: "",
-            availablePackages: [package],
-            webCheckoutUrl: nil
-        )
-
-        let presentedOffering = offering.withPresentedCheckpointIdentifier("checkout", traceID: nil)
-        let presentedContext = try XCTUnwrap(presentedOffering.presentedOfferingContext)
-
-        expect(presentedContext.offeringIdentifier) == "offering_a"
-        expect(presentedContext.placementIdentifier) == "onboarding"
-        expect(presentedContext.targetingContext?.revision) == 3
-        expect(presentedContext.targetingContext?.ruleId) == "rule_abc"
-        expect(presentedContext.checkpointIdentifier) == "checkout"
-        expect(offering.presentedOfferingContext?.checkpointIdentifier).to(beNil())
-        expect(presentedContext.workflowId) == "wrapper"
-        expect(presentedContext.stepId) == "offering_step"
-        expect(presentedContext.blobRef) == "blob-ref"
-    }
-
     func testLifetimePackage() throws {
         try testPackageType(packageType: PackageType.lifetime)
     }
@@ -802,8 +759,7 @@ class OfferingsTests: TestCase {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         let offerings = try XCTUnwrap(
             self.offeringsFactory.createOfferings(from: storeProductsByID,
@@ -816,111 +772,6 @@ class OfferingsTests: TestCase {
     }
 
     // MARK: - Offering from OfferingResponse.Offering
-
-    func testCreateOfferingWithoutPaywall() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.yearly_10.99.2_week_intro")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.monthly_4.99.1_week_intro")
-        let products = [
-            "com.revenuecat.yearly_10.99.2_week_intro": StoreProduct(sk1Product: annualProduct),
-            "com.revenuecat.monthly_4.99.1_week_intro": StoreProduct(sk1Product: monthlyProduct)
-        ]
-
-        let offeringResponse: OfferingsResponse = try BaseHTTPResponseTest.decodeFixture("Offerings")
-        let offeringResponse0 = try XCTUnwrap(offeringResponse.offerings[safe: 0])
-
-        expect(offeringResponse0.identifier) == "default"
-        expect(offeringResponse0.description) == "standard set of packages"
-
-        let uiConfig: UIConfig = try XCTUnwrap(BaseHTTPResponseTest.decodeFixture("UIConfig"))
-
-        let offering = try XCTUnwrap(
-            self.offeringsFactory.createOffering(from: products,
-                                                 offering: offeringResponse0,
-                                                 uiConfig: uiConfig)
-            )
-
-        expect(offering.paywall).to(beNil())
-        expect(offering.internalPaywallComponents).to(beNil())
-        expect(offering.hasPaywall) == false
-    }
-
-    func testCreateOfferingWithPaywallData() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.yearly_10.99.2_week_intro")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.monthly_4.99.1_week_intro")
-        let products = [
-            "com.revenuecat.yearly_10.99.2_week_intro": StoreProduct(sk1Product: annualProduct),
-            "com.revenuecat.monthly_4.99.1_week_intro": StoreProduct(sk1Product: monthlyProduct)
-        ]
-
-        let offeringResponse: OfferingsResponse = try BaseHTTPResponseTest.decodeFixture("Offerings")
-        let offeringResponse0 = try XCTUnwrap(offeringResponse.offerings[safe: 2])
-
-        expect(offeringResponse0.identifier) == "paywall"
-        expect(offeringResponse0.description) == "Offering with paywall"
-
-        let uiConfig: UIConfig = try XCTUnwrap(BaseHTTPResponseTest.decodeFixture("UIConfig"))
-
-        let offering = try XCTUnwrap(
-            self.offeringsFactory.createOffering(from: products,
-                                                 offering: offeringResponse0,
-                                                 uiConfig: uiConfig)
-            )
-
-        expect(offering.paywall).toNot(beNil())
-        expect(offering.internalPaywallComponents).to(beNil())
-        expect(offering.hasPaywall) == true
-    }
-
-    func testCreateOfferingWithoutEmbeddedPaywallComponentsKeepsPaywallMarker() throws {
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.monthly_4.99.1_week_intro")
-        let products = [
-            "com.revenuecat.monthly_4.99.1_week_intro": StoreProduct(sk1Product: monthlyProduct)
-        ]
-
-        let fixtureData = try BaseHTTPResponseTest.data(for: "OfferingsWithPaywallComponents")
-        let offeringResp = try OfferingsResponse.create(with: fixtureData)
-        let offeringResponse0 = try XCTUnwrap(offeringResp.offerings[safe: 0])
-
-        expect(offeringResponse0.identifier) == "paywall_components"
-        expect(offeringResponse0.paywallComponents).to(beNil())
-
-        let uiConfig: UIConfig = try XCTUnwrap(BaseHTTPResponseTest.decodeFixture("UIConfig"))
-
-        let offering = try XCTUnwrap(
-            self.offeringsFactory.createOffering(from: products,
-                                                 offering: offeringResponse0,
-                                                 uiConfig: uiConfig)
-            )
-
-        expect(offering.paywall).to(beNil())
-        expect(offering.internalPaywallComponents).to(beNil())
-        expect(offering.hasPaywall) == true
-    }
-
-    func testCreateOfferingWithOnlyDraftPaywallComponents() throws {
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.revenuecat.monthly_4.99.1_week_intro")
-        let products = [
-            "com.revenuecat.monthly_4.99.1_week_intro": StoreProduct(sk1Product: monthlyProduct)
-        ]
-
-        let offeringResp: OfferingsResponse = try BaseHTTPResponseTest.decodeFixture("OfferingsWithPaywallComponents")
-        let offeringResponse0 = try XCTUnwrap(offeringResp.offerings[safe: 2])
-
-        expect(offeringResponse0.identifier) == "only_draft_paywall_components"
-        expect(offeringResponse0.description) == "Offering with only draft paywall"
-
-        let uiConfig: UIConfig = try XCTUnwrap(BaseHTTPResponseTest.decodeFixture("UIConfig"))
-
-        let offering = try XCTUnwrap(
-            self.offeringsFactory.createOffering(from: products,
-                                                 offering: offeringResponse0,
-                                                 uiConfig: uiConfig)
-            )
-
-        expect(offering.paywall).to(beNil())
-        expect(offering.internalPaywallComponents).to(beNil())
-        expect(offering.hasPaywall) == false
-    }
 
     // MARK: - Offerings.Contents
 
@@ -1013,8 +864,7 @@ private extension OfferingsTests {
                       webCheckoutUrl: nil)
             ],
             placements: nil,
-            targeting: nil,
-            uiConfig: nil
+            targeting: nil
         )
         let offerings = try XCTUnwrap(
             offeringsFactory.createOfferings(
