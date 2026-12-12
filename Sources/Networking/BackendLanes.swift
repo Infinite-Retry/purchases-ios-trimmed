@@ -52,7 +52,6 @@ struct BackendLanesFactory {
     private let tokenManager: TokenManager
     private let diagnosticsTracker: DiagnosticsTrackerType?
     private let networkTimeout: NetworkTimeout
-    private let apiSourceFailover: APISourceFailoverType?
     private let timeoutManager: HTTPRequestTimeoutManagerType
     private let operationDispatcher: OperationDispatcher
     private let offlineCustomerInfoCreator: OfflineCustomerInfoCreator?
@@ -63,7 +62,6 @@ struct BackendLanesFactory {
          tokenManager: TokenManager,
          diagnosticsTracker: DiagnosticsTrackerType?,
          networkTimeout: NetworkTimeout,
-         apiSourceFailover: APISourceFailoverType?,
          timeoutManager: HTTPRequestTimeoutManagerType,
          operationDispatcher: OperationDispatcher,
          offlineCustomerInfoCreator: OfflineCustomerInfoCreator?,
@@ -73,7 +71,6 @@ struct BackendLanesFactory {
         self.tokenManager = tokenManager
         self.diagnosticsTracker = diagnosticsTracker
         self.networkTimeout = networkTimeout
-        self.apiSourceFailover = apiSourceFailover
         self.timeoutManager = timeoutManager
         self.operationDispatcher = operationDispatcher
         self.offlineCustomerInfoCreator = offlineCustomerInfoCreator
@@ -109,7 +106,6 @@ struct BackendLanesFactory {
                                     diagnosticsTracker: self.diagnosticsTracker,
                                     networkTimeout: self.networkTimeout,
                                     operationDispatcher: OperationDispatcher.default,
-                                    apiSourceFailover: self.apiSourceFailover,
                                     timeoutManager: self.timeoutManager)
         return BackendConfiguration(httpClient: httpClient,
                                     operationDispatcher: self.operationDispatcher,

@@ -111,10 +111,6 @@ extension HTTPRequest {
         /// The fallback relative path for this endpoint, if any.
         var fallbackRelativePath: String?
 
-        /// Whether this path resolves its base host from the API source provider (the main-API host
-        /// list with failover) rather than the static `serverHostURL`.
-        var usesAPISources: Bool
-
         /// Whether this path's `serverHostURL` is a fallback host rather than the main API host.
         ///
         /// Requests to such a path are fallback attempts from the very first try, even though
@@ -141,7 +137,6 @@ extension HTTPRequest {
              iamPathComponent: String? = nil,
              fallbackRelativePath: String? = nil,
              fallbackURLs: [URL]? = nil,
-             usesAPISources: Bool = true,
              isFallbackHostPath: Bool = false,
              additionalHeaders: HTTPRequest.Headers = [:],
              responseSignatureContextProvider: ResponseSignatureContextProvider? = nil,
@@ -156,7 +151,6 @@ extension HTTPRequest {
             self.pathComponent = pathComponent
             self.iamPathComponent = (iamPathComponent ?? pathComponent)
             self.fallbackRelativePath = fallbackRelativePath
-            self.usesAPISources = usesAPISources
             self.isFallbackHostPath = isFallbackHostPath
             self.additionalHeaders = additionalHeaders
 
@@ -192,22 +186,19 @@ extension HTTPRequest {
         }
 
         func url(proxyURL: URL? = nil,
-                 apiSourceURL: URL? = nil,
                  fallbackUrlIndex: Int? = nil,
                  preferIAMPath: Bool) -> URL? {
             let baseURL: URL
             if let proxyURL {
-                // When a Proxy URL is set, we don't support API sources or fallback URLs
-                guard fallbackUrlIndex == nil, apiSourceURL == nil else {
+                // When a Proxy URL is set, we don't support fallback URLs
+                guard fallbackUrlIndex == nil else {
                     // This is to safe guard against a potential infinite loop if the caller mistakenly
-                    // passes a proxyURL together with an apiSourceURL or a fallbackUrlIndex.
+                    // passes a proxyURL together with a fallbackUrlIndex.
                     return nil
                 }
                 baseURL = proxyURL
             } else if let fallbackUrlIndex {
                 return self.fallbackUrls[safe: fallbackUrlIndex]
-            } else if let apiSourceURL {
-                baseURL = apiSourceURL
             } else {
                 baseURL = self.serverHostURL
             }
@@ -223,7 +214,6 @@ extension HTTPRequest {
 extension HTTPRequest.Path {
 
     // swiftlint:disable:next force_unwrapping
-    private static let remoteConfigFallbackHost = URL(string: "https://api-production.8-lives-cat.io")!
 
     // swiftlint:disable:next force_unwrapping
 
@@ -236,13 +226,6 @@ extension HTTPRequest.Path {
                                         supportsSignatureVerification: true,
                                         needsNonceForSigning: true,
                                         pathComponent: "subscribers/identify")
-
-    static let health = HTTPRequest.Path(name: "post_health",
-                                         authenticated: false,
-                                         etagBehavior: .ignore,
-                                         supportsSignatureVerification: true,
-                                         needsNonceForSigning: true,
-                                         pathComponent: "health")
 
     static func getCustomerInfo(appUserID: String) -> Self {
         HTTPRequest.Path(name: "get_customer",
@@ -261,19 +244,6 @@ extension HTTPRequest.Path {
                          pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/offerings",
                          iamPathComponent: "customer/offerings",
                          fallbackRelativePath: "/v1/offerings")
-    }
-
-    static func remoteConfigFallback(domain: String) -> Self {
-        HTTPRequest.Path(name: "remote_config_fallback",
-                         serverHostURL: remoteConfigFallbackHost,
-                         etagBehavior: .send,
-                         supportsSignatureVerification: true,
-                         needsNonceForSigning: false,
-                         pathComponent: "config/\(domain.trimmedAndEscaped)",
-                         fallbackRelativePath: nil,
-                         usesAPISources: false,
-                         isFallbackHostPath: true,
-                         responseSignatureContextProvider: FallbackSignatureContextProvider())
     }
 
     static func postAttributionData(appUserID: String) -> Self {
@@ -315,45 +285,12 @@ extension HTTPRequest.Path {
                          iamPathComponent: "customer/adservices_attribution")
     }
 
-    static func appHealthReport(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "get_app_health_report",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: true,
-                         needsNonceForSigning: false,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/health_report",
-                         iamPathComponent: "customer/health_report")
-    }
-
-    static func appHealthReportAvailability(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "get_app_health_report_availability",
-                         authenticated: false,
-                         etagBehavior: .ignore,
-                         supportsSignatureVerification: true,
-                         needsNonceForSigning: true,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/health_report_availability")
-    }
-
     static let getProductEntitlementMapping = HTTPRequest.Path(name: "get_product_entitlement_mapping",
                                                                etagBehavior: .send,
                                                                supportsSignatureVerification: true,
                                                                needsNonceForSigning: false,
                                                                pathComponent: "product_entitlement_mapping",
                                                                fallbackRelativePath: "/v1/product_entitlement_mapping")
-
-    static func getVirtualCurrencies(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "get_virtual_currencies",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: true,
-                         needsNonceForSigning: true,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/virtual_currencies",
-                         iamPathComponent: "customer/virtual_currencies")
-    }
-
-    static let spendVirtualCurrencies = HTTPRequest.Path(name: "spend_virtual_currencies",
-                                                         etagBehavior: .send,
-                                                         supportsSignatureVerification: true,
-                                                         needsNonceForSigning: true,
-                                                         pathComponent: "customer/virtual_currencies/spend")
 
     static let postExternalPurchaseToken = HTTPRequest.Path(name: "post_external_purchase_token",
                                                             authenticated: true,
@@ -371,47 +308,7 @@ extension HTTPRequest.Path {
                          iamPathComponent: "customer/restore/eligibility")
     }
 
-    static func remoteConfig(domain: String) -> Self {
-        HTTPRequest.Path(name: "remote_config",
-                         etagBehavior: .ignore,
-                         supportsSignatureVerification: true,
-                         needsNonceForSigning: true,
-                         pathComponent: "config/\(domain.trimmedAndEscaped)",
-                         additionalHeaders: [
-                            HTTPClient.RequestHeader.accept.rawValue: HTTPClient.rcContainerFormatAcceptHeaderValue,
-                            HTTPClient.RequestHeader.acceptRCElementEncoding.rawValue:
-                                HTTPClient.rcContainerFormatElementEncodingHeaderValue
-                         ],
-                         responseSignatureContextProvider: RemoteConfigSignatureContextProvider())
-    }
-
     // MARK: - Web Billing Paths
-
-    static func getWebOfferingProducts(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "get_web_offering_products",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: false,
-                         needsNonceForSigning: false,
-                         pathComponent: "/rcbilling/v1/subscribers/\(appUserID.trimmedAndEscaped)/offering_products",
-                         iamPathComponent: "/rcbilling/v1/customer/offering_products")
-    }
-
-    static func getWebBillingProducts(userId: String, productIds: Set<String>) -> Self {
-        let encodedUserId = userId.trimmedAndEscaped
-        let encodedProductIds = productIds.map { productId in
-            "id=\(productId.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? productId)"
-        }.joined(separator: "&")
-
-        let path = "/rcbilling/v1/subscribers/\(encodedUserId)/products?\(encodedProductIds)"
-        let iamPath = "/rcbilling/v1/customer/products?\(encodedProductIds)"
-
-        return HTTPRequest.Path(name: "get_web_products",
-                                etagBehavior: .send,
-                                supportsSignatureVerification: false,
-                                needsNonceForSigning: false,
-                                pathComponent: path,
-                                iamPathComponent: iamPath)
-    }
 
     // MARK: - IAM Token Paths
 

@@ -334,10 +334,7 @@ extension ForceServerErrorStrategy {
         return .init(
             action: { request in
                 let failures = current()
-                let host = request.getCurrentRequestURL(
-                    proxyURL: SystemInfo.proxyURL,
-                    apiSourceURL: request.apiSourceState.source?.url
-                )?.host ?? ""
+                let host = request.getCurrentRequestURL(proxyURL: SystemInfo.proxyURL)?.host ?? ""
                 let isFailing = failures.serverErrorHosts.contains(host) || failures.unreachableHosts.contains(host)
                 return isFailing ? .defaultServerError : .performRequest
             },

@@ -37,7 +37,6 @@ extension RequestLane {
     static let `default` = RequestLane(name: "Backend", qualityOfService: .default)
 
     /// Remote config fetches run here so `/config` is not blocked by offerings, receipts, or other backend work.
-    static let remoteConfig = RequestLane(name: "Remote Config", qualityOfService: .default)
 
     /// Checkout tap-path requests run here at user-initiated QoS so token registration and hosted-checkout
     /// creation are not delayed while the customer waits on the purchase button.

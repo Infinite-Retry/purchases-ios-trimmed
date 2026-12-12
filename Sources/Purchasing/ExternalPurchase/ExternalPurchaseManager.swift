@@ -20,7 +20,6 @@ final class ExternalPurchaseManager {
     private let customLink: ExternalPurchaseCustomLinkType
     private let externalPurchaseTokenAPI: ExternalPurchaseTokenAPI
     private let currentUserProvider: CurrentUserProvider
-    private let settingsProvider: SDKSettingsConfigProviderType
     private let systemInfo: SystemInfo
 
     private let isPreparing: Atomic<Bool> = false
@@ -28,12 +27,10 @@ final class ExternalPurchaseManager {
     init(customLink: ExternalPurchaseCustomLinkType,
          externalPurchaseTokenAPI: ExternalPurchaseTokenAPI,
          currentUserProvider: CurrentUserProvider,
-         settingsProvider: SDKSettingsConfigProviderType,
          systemInfo: SystemInfo) {
         self.customLink = customLink
         self.externalPurchaseTokenAPI = externalPurchaseTokenAPI
         self.currentUserProvider = currentUserProvider
-        self.settingsProvider = settingsProvider
         self.systemInfo = systemInfo
     }
 
@@ -84,13 +81,8 @@ final class ExternalPurchaseManager {
         case .available:
             break
         case .notEligible:
-            guard let storefront = await self.storefrontNotRequiringExternalPurchaseAPIs() else {
-                Logger.warn(Strings.externalPurchase.not_eligible)
-                return .stopped(.notEligible)
-            }
-
-            Logger.debug(Strings.externalPurchase.custom_link_does_not_apply(storefront))
-            return .notApplicable
+            Logger.warn(Strings.externalPurchase.not_eligible)
+            return .stopped(.notEligible)
         case .paymentsNotAuthorized:
             Logger.warn(Strings.externalPurchase.payments_not_authorized)
             return .stopped(.paymentsNotAuthorized)
@@ -183,18 +175,6 @@ private extension ExternalPurchaseManager {
 
     var storefront: String? {
         return self.systemInfo.storefront?.countryCode.uppercased()
-    }
-
-    /// The customer's storefront, when it is one where Apple's external purchase APIs are not required, and
-    /// `nil` otherwise.
-    func storefrontNotRequiringExternalPurchaseAPIs() async -> String? {
-        guard let storefront = self.storefront,
-              await self.settingsProvider.settings().externalPurchases.appStore
-                .storefrontsAllowedWithoutStoreEligibility.contains(storefront) else {
-            return nil
-        }
-
-        return storefront
     }
 
     func prepareExternalPurchaseInSimulator() -> ExternalPurchasePreparationResult {

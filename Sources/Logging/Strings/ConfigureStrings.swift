@@ -140,19 +140,11 @@ extension ConfigureStrings: LogMessage {
                 return "Not using a simulator."
             }
 
-            if case .simulatedStore = apiKeyValidationResult {
-                return "Using a simulator with a Test Store API key. Test Store products are fetched from " +
-                "RevenueCat's backend, so purchases are simulated and don't rely on StoreKit."
-            }
-
             return "Using a simulator. Ensure you have a StoreKit Config " +
             "file set up before trying to fetch products or make purchases.\n" +
             "See https://errors.rev.cat/testing-in-simulator for more details."
         case .simulatedStoreAPIKey:
-            return "Using a Test Store API key.\n" +
-            "The Test Store is for development only. Never use a Test Store API key in production. " +
-            "Test Store purchases are simulated, do not use StoreKit, and generate no revenue. " +
-            "Apps submitted with a Test Store API key will be rejected during App Review."
+            return "This build of the SDK does not include the Test Store, so a Test Store API key cannot be used."
         case .legacyAPIKey:
             return "Looks like you're using a legacy API key.\n" +
             "This is still supported, but it's recommended to migrate to using platform-specific API key, " +

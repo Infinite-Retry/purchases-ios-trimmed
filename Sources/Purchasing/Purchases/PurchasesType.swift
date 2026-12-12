@@ -980,58 +980,6 @@ public protocol PurchasesType: AnyObject {
         @available(iOS 13.0, macOS 10.15, tvOS 13.0, watchOS 6.2, *)
         func syncAttributesAndOfferingsIfNeeded() async throws -> Offerings?
 
-        /**
-         * Fetches the virtual currencies for the current subscriber.
-         *
-         * - Parameter completion: The callback that is called when the request is complete with a ``VirtualCurrencies``
-         * object containing the subscriber's virtual currencies.
-         *
-         * #### Related Articles
-         * -  [Virtual Currencies](https://www.revenuecat.com/docs/offerings/virtual-currency)
-         */
-        @objc
-        func getVirtualCurrencies(
-            completion: @escaping @Sendable (VirtualCurrencies?, PublicError?) -> Void
-        )
-
-        /**
-         * Spends virtual currencies
-         *
-         * - Parameter amounts: A dictionary key by ``VirtualCurrency`` codes with values corresponding
-         * to the amount of that currency to spend. Values must be positive non-zero numbers. Negative values will
-         * be interpreted as positive. Zero values are ignored.
-         * - Parameter reference: An app-specified string to refer to this transaction
-         * - Parameter completion: The callback that is invoked with the request is complete
-         * - Warning: Using this method requires enabling IAM.
-         */
-        @objc
-        @_spi(Internal)
-        func spendVirtualCurrencies(amounts: [String: Int],
-                                    reference: String?,
-                                    completion: @escaping (VirtualCurrencies?, PublicError?) -> Void)
-
-        /**
-         * The currently cached ``VirtualCurrencies`` if one is available.
-         * This is synchronous, and therefore useful for contexts where an app needs a `VirtualCurrencies`
-         * right away without waiting for a callback, like a SwiftUI view.
-         *
-         * This allows initializing state to ensure that UI can be loaded from the very first frame.
-         */
-        var cachedVirtualCurrencies: VirtualCurrencies? { get }
-
-        /**
-         * Invalidates the cache for virtual currencies.
-         *
-         * This is useful for cases where a virtual currency's balance might have been updated
-         * outside of the app, like if you decreased a user's balance from the user spending a virtual currency,
-         * or if you increased the balance from your backend using the server APIs.
-         *
-         * #### Related Articles
-         * -  [Virtual Currencies](https://www.revenuecat.com/docs/offerings/virtual-currency)
-         */
-        @objc
-        func invalidateVirtualCurrenciesCache()
-
         // MARK: - Deprecated
 
         // swiftlint:disable missing_docs
@@ -1278,16 +1226,6 @@ public protocol PurchasesSwiftType: AnyObject {
         func eligibleWinBackOffers(
             forPackage package: Package
         ) async throws -> [WinBackOffer]
-
-        /**
-         * Fetches the virtual currencies for the current subscriber.
-         *
-         * - Returns: The ``VirtualCurrencies`` object containing the virtual currencies for the subscriber.
-         *
-         * #### Related Articles
-         * -  [Virtual Currencies](https://www.revenuecat.com/docs/offerings/virtual-currency)
-         */
-        func virtualCurrencies() async throws -> VirtualCurrencies
     #endif
 }
 
@@ -1295,17 +1233,6 @@ public protocol PurchasesSwiftType: AnyObject {
 
 /// Interface for ``Purchases``'s internal-only methods.
 internal protocol InternalPurchasesType: AnyObject {
-
-    /// Performs an unauthenticated request to the API to verify connectivity.
-    /// - Throws: `PublicError` if request failed.
-    func healthRequest(signatureVerification: Bool) async throws
-
-    #if DEBUG
-        /// Requests an in-depth report of the SDK's configuration from the server.
-        /// - Throws: A `BackendError` if the request fails due to an invalid API key or connectivity issues.
-        /// - Returns: A health report containing all checks performed on the server and their status.
-        func healthReport() async -> PurchasesDiagnostics.SDKHealthReport
-    #endif
 
     func offerings(fetchPolicy: OfferingsManager.FetchPolicy) async throws -> Offerings
 

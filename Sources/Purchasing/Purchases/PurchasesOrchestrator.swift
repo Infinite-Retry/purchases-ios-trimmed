@@ -57,7 +57,6 @@ final class PurchasesOrchestrator {
 
     private let productsManager: ProductsManagerType
     private let paymentQueueWrapper: PaymentQueueWrapper
-    private let simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType
     private let systemInfo: SystemInfo
     private let attribution: Attribution
     private let operationDispatcher: OperationDispatcher
@@ -121,7 +120,6 @@ final class PurchasesOrchestrator {
     // swiftlint:disable:next function_body_length
     convenience init(productsManager: ProductsManagerType,
                      paymentQueueWrapper: PaymentQueueWrapper,
-                     simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType,
                      systemInfo: SystemInfo,
                      subscriberAttributes: Attribution,
                      operationDispatcher: OperationDispatcher,
@@ -147,7 +145,6 @@ final class PurchasesOrchestrator {
         self.init(
             productsManager: productsManager,
             paymentQueueWrapper: paymentQueueWrapper,
-            simulatedStorePurchaseHandler: simulatedStorePurchaseHandler,
             systemInfo: systemInfo,
             subscriberAttributes: subscriberAttributes,
             operationDispatcher: operationDispatcher,
@@ -196,7 +193,6 @@ final class PurchasesOrchestrator {
 
     init(productsManager: ProductsManagerType,
          paymentQueueWrapper: PaymentQueueWrapper,
-         simulatedStorePurchaseHandler: SimulatedStorePurchaseHandlerType,
          systemInfo: SystemInfo,
          subscriberAttributes: Attribution,
          operationDispatcher: OperationDispatcher,
@@ -218,7 +214,6 @@ final class PurchasesOrchestrator {
     ) {
         self.productsManager = productsManager
         self.paymentQueueWrapper = paymentQueueWrapper
-        self.simulatedStorePurchaseHandler = simulatedStorePurchaseHandler
         self.systemInfo = systemInfo
         self.attribution = subscriberAttributes
         self.operationDispatcher = operationDispatcher
@@ -246,14 +241,6 @@ final class PurchasesOrchestrator {
     }
 
     func restorePurchases(completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)?) {
-        if self.systemInfo.isSimulatedStoreAPIKey {
-            Logger.debug(Strings.purchase.restore_purchases_simulated_store)
-            self.customerInfoManager.customerInfo(appUserID: self.appUserID, fetchPolicy: .default) { result in
-                completion?(result.mapError({ $0.asPurchasesError }))
-            }
-            return
-        }
-
         self.syncPurchases(receiptRefreshPolicy: .always,
                            isRestore: true,
                            initiationSource: .restore,
@@ -261,14 +248,6 @@ final class PurchasesOrchestrator {
     }
 
     func syncPurchases(completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)? = nil) {
-        if self.systemInfo.isSimulatedStoreAPIKey {
-            Logger.debug(Strings.purchase.sync_purchases_simulated_store)
-            self.customerInfoManager.customerInfo(appUserID: self.appUserID, fetchPolicy: .default) { result in
-                completion?(result.mapError({ $0.asPurchasesError }))
-            }
-            return
-        }
-
         self.syncPurchases(receiptRefreshPolicy: .never,
                            isRestore: allowSharingAppStoreAccount,
                            initiationSource: .restore,
@@ -458,17 +437,8 @@ final class PurchasesOrchestrator {
                           metadata: metadata,
                           quantity: quantity,
                           completion: completionWithTracking)
-        } else if let simulatedStoreProduct = product.testStoreProduct {
-            let context = SimulatedStorePurchaseContext(
-                presentedOfferingContext: package?.presentedOfferingContext,
-                metadata: metadata,
-                presentationContext: presentationContext
-            )
-            self.handlePurchase(
-                simulatedStoreProduct: simulatedStoreProduct,
-                context: context,
-                completion: completionWithTracking
-            )
+        } else if product.testStoreProduct != nil {
+            self.handleTestProductNotAvailableForPurchase(completionWithTracking)
         } else {
             fatalError("Unrecognized product: \(product)")
         }
@@ -953,8 +923,6 @@ final class PurchasesOrchestrator {
     ) {
         // We can't inject StoreKit2PurchaseIntentListener in the constructor since
         // it has different availability requirements than the constructor.
-        guard !self.systemInfo.isSimulatedStoreAPIKey else { return }
-
         if systemInfo.storeKitVersion == .storeKit2 {
             self._storeKit2PurchaseIntentListener = storeKit2PurchaseIntentListener
             Task {
@@ -1671,67 +1639,9 @@ private extension PurchasesOrchestrator {
 
 }
 
-// MARK: - Simulated Store Purchases
-
-private struct SimulatedStorePurchaseContext {
-
-    let presentedOfferingContext: PresentedOfferingContext?
-    let metadata: [String: String]?
-    let presentationContext: PresentationContext?
-
-}
-
 private extension PurchasesOrchestrator {
 
-    func handlePurchase(
-        simulatedStoreProduct: SimulatedStoreProduct,
-        context: SimulatedStorePurchaseContext,
-        completion: @escaping PurchaseCompletedBlock
-    ) {
-        if self.systemInfo.isSimulatedStoreAPIKey {
-            self.purchase(
-                simulatedStoreProduct: simulatedStoreProduct,
-                context: context,
-                completion: completion
-            )
-        } else {
-            self.handleTestProductNotAvailableForPurchase(completion)
-        }
-    }
-
-    private func purchase(
-        simulatedStoreProduct: SimulatedStoreProduct,
-        context: SimulatedStorePurchaseContext,
-        completion: @escaping PurchaseCompletedBlock
-    ) {
-        Task {
-            let result = await self.simulatedStorePurchaseHandler.purchase(
-                product: simulatedStoreProduct,
-                presentationContext: context.presentationContext
-            )
-            switch result {
-            case .cancel:
-                let customerInfo = try? await self.customerInfoManager.customerInfo(appUserID: self.appUserID,
-                                                                                    fetchPolicy: .cachedOrFetched)
-                await completion(nil, customerInfo, ErrorUtils.purchaseCancelledError().asPublicError, true)
-            case .failure(let purchasesError):
-                await completion(nil, nil, purchasesError.asPublicError, false)
-            case .success(let transaction):
-                do {
-                    let customerInfo = try await self.handlePurchasedTransaction(
-                        transaction, .purchase, context.metadata,
-                        presentedOfferingContext: context.presentedOfferingContext
-                    )
-                    await completion(transaction, customerInfo, nil, false)
-                } catch {
-                    let purchasesError = ErrorUtils.purchasesError(withUntypedError: error)
-                    await completion(nil, nil, purchasesError.asPublicError, false)
-                }
-            }
-        }
-    }
-
-    private func handleTestProductNotAvailableForPurchase(_ completion: @escaping PurchaseCompletedBlock) {
+    func handleTestProductNotAvailableForPurchase(_ completion: @escaping PurchaseCompletedBlock) {
         self.operationDispatcher.dispatchOnMainActor {
             completion(
                 nil,
@@ -1890,10 +1800,6 @@ extension PurchasesOrchestrator {
 extension PurchasesOrchestrator {
 
     private func setSK2DelegateAndStartListening() async {
-        // The Simulated Store ("Test Store") never produces StoreKit transactions, so there's no
-        // delegate to notify and no point observing `StoreKit.Transaction.updates`.
-        guard !self.systemInfo.isSimulatedStoreAPIKey else { return }
-
         await storeKit2TransactionListener.set(delegate: self)
 
         if systemInfo.storeKitVersion == .storeKit2 {

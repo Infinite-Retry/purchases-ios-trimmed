@@ -45,11 +45,6 @@ class SystemInfo {
         set { self._apiKeyValidationResult = newValue }
     }
 
-    /// Whether the API key used to configure the SDK is a Simulated Store API key.
-    var isSimulatedStoreAPIKey: Bool {
-        return self.apiKeyValidationResult == .simulatedStore
-    }
-
     let operationDispatcher: OperationDispatcher
     let platformFlavor: String
     let platformFlavorVersion: String?
@@ -105,13 +100,6 @@ class SystemInfo {
             cachedValue = isSandbox
             return isSandbox
         }
-    }
-
-    /// Whether remote config lifecycle wiring is enabled. Paywall workflows read entirely through
-    /// remote config, so this is also the gate for workflows: there's no separate workflows switch,
-    /// since the two ship together.
-    var remoteConfigEnabled: Bool {
-        return !self.dangerousSettings.customEntitlementComputation
     }
 
     var isDebugBuild: Bool {

@@ -18,13 +18,9 @@ class Backend {
     let identity: IdentityAPI
     let token: TokenAPI
     let offerings: OfferingsAPI
-    let webBilling: WebBillingAPI
     let offlineEntitlements: OfflineEntitlementsAPI
     let customer: CustomerAPI
-    let internalAPI: InternalAPI
     let externalPurchaseTokenAPI: ExternalPurchaseTokenAPI
-    let virtualCurrenciesAPI: VirtualCurrenciesAPI
-    let remoteConfigAPI: RemoteConfigAPI
 
     private let config: BackendConfiguration
 
@@ -37,28 +33,19 @@ class Backend {
         attributionFetcher: AttributionFetcher,
         offlineCustomerInfoCreator: OfflineCustomerInfoCreator?,
         diagnosticsTracker: DiagnosticsTrackerType?,
-        apiSourceProvider: RemoteConfigSourceProviderType?,
         timeoutManager: HTTPRequestTimeoutManagerType,
         dateProvider: DateProvider = DateProvider()
     ) {
-        // A single `apiSourceFailover` shared by every lane's HTTPClient, so they all walk one source
-        // list and one health-check cache; handle tokens keep concurrent unhealthy reports from double-advancing it.
-        let internalSettings = systemInfo.dangerousSettings.internalSettings
-        let apiSourceFailover = apiSourceProvider.map {
-            APISourceFailover(sourceProvider: $0,
-                              healthChecker: SourceHealthChecker(internalSettings: internalSettings))
-        }
         let factory = BackendLanesFactory(systemInfo: systemInfo,
                                           eTagManager: eTagManager,
                                           tokenManager: tokenManager,
                                           diagnosticsTracker: diagnosticsTracker,
                                           networkTimeout: httpClientTimeout,
-                                          apiSourceFailover: apiSourceFailover,
                                           timeoutManager: timeoutManager,
                                           operationDispatcher: operationDispatcher,
                                           offlineCustomerInfoCreator: offlineCustomerInfoCreator,
                                           dateProvider: dateProvider)
-        let lanes = factory.makeLanes(dedicatedLanes: [.remoteConfig, .checkout])
+        let lanes = factory.makeLanes(dedicatedLanes: [.checkout])
         self.init(
             lanes: lanes,
             attributionFetcher: attributionFetcher
@@ -77,24 +64,16 @@ class Backend {
         let identity = IdentityAPI(backendConfig: backendConfig)
         let token = TokenAPI(backendConfig: backendConfig)
         let offerings = OfferingsAPI(backendConfig: backendConfig)
-        let webBilling = WebBillingAPI(lanes: lanes)
         let offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
-        let internalAPI = InternalAPI(backendConfig: backendConfig)
         let externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: lanes[.checkout])
-        let virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
-        let remoteConfigAPI = RemoteConfigAPI(backendConfig: lanes[.remoteConfig])
 
         self.init(lanes: lanes,
                   customerAPI: customer,
                   identityAPI: identity,
                   tokenAPI: token,
                   offeringsAPI: offerings,
-                  webBillingAPI: webBilling,
                   offlineEntitlements: offlineEntitlements,
-                  internalAPI: internalAPI,
-                  externalPurchaseTokenAPI: externalPurchaseTokenAPI,
-                  virtualCurrenciesAPI: virtualCurrenciesAPI,
-                  remoteConfigAPI: remoteConfigAPI)
+                  externalPurchaseTokenAPI: externalPurchaseTokenAPI)
     }
 
     required init(lanes: BackendLanes,
@@ -102,24 +81,16 @@ class Backend {
                   identityAPI: IdentityAPI,
                   tokenAPI: TokenAPI,
                   offeringsAPI: OfferingsAPI,
-                  webBillingAPI: WebBillingAPI,
                   offlineEntitlements: OfflineEntitlementsAPI,
-                  internalAPI: InternalAPI,
-                  externalPurchaseTokenAPI: ExternalPurchaseTokenAPI,
-                  virtualCurrenciesAPI: VirtualCurrenciesAPI,
-                  remoteConfigAPI: RemoteConfigAPI) {
+                  externalPurchaseTokenAPI: ExternalPurchaseTokenAPI) {
         self.config = lanes[.default]
 
         self.customer = customerAPI
         self.identity = identityAPI
         self.token = tokenAPI
         self.offerings = offeringsAPI
-        self.webBilling = webBillingAPI
         self.offlineEntitlements = offlineEntitlements
-        self.internalAPI = internalAPI
         self.externalPurchaseTokenAPI = externalPurchaseTokenAPI
-        self.virtualCurrenciesAPI = virtualCurrenciesAPI
-        self.remoteConfigAPI = remoteConfigAPI
     }
 
     func clearHTTPClientCaches() {
@@ -200,41 +171,6 @@ class Backend {
               appUserID: String,
               completion: CustomerAPI.SimpleResponseHandler?) {
         self.customer.post(subscriberAttributes: subscriberAttributes, appUserID: appUserID, completion: completion)
-    }
-
-    #if DEBUG
-    /// Checks if the SDK should log the status of the health report to the console.
-    /// - Parameter appUserID: An `appUserID` that allows the Backend to check for health report availability
-    /// - Returns: Whether the health report should be reported to the console for the given `appUserID`.
-    func healthReportAvailabilityRequest(appUserID: String) async throws -> HealthReportAvailability {
-        try await Async.call { (completion: @escaping (Result<HealthReportAvailability, BackendError>) -> Void) in
-            self.internalAPI.healthReportAvailabilityRequest(
-                appUserID: appUserID,
-                completion: completion
-            )
-        }
-    }
-
-    /// Call the `/health_report` endpoint and perform a full validation of the SDK's configuration
-    /// - Parameter appUserID: An `appUserID` that allows the Backend to fetch offerings
-    /// - Returns: A report with all validation checks along with their status
-    func healthReportRequest(appUserID: String) async throws -> HealthReport {
-        try await Async.call { (completion: @escaping (Result<HealthReport, BackendError>) -> Void) in
-            self.internalAPI.healthReportRequest(appUserID: appUserID, completion: completion)
-        }
-    }
-    #endif
-}
-
-extension Backend {
-
-    /// - Throws: `NetworkError`
-    func healthRequest(signatureVerification: Bool) async throws {
-        try await Async.call { completion in
-            self.internalAPI.healthRequest(signatureVerification: signatureVerification) { error in
-                completion(.init(error))
-            }
-        }
     }
 
 }

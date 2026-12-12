@@ -62,22 +62,6 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
             return result
         }
 
-        guard !self.systemInfo.isSimulatedStoreAPIKey else {
-            // Simulated Store products carry backend-computed eligibility in their introductory discount.
-            // Products without that discount have no introductory offer.
-            let products = (try? await self.productsManager.products(withIdentifiers: productIdentifiers)) ?? []
-            let productsByID = products.dictionaryAllowingDuplicateKeys { $0.productIdentifier }
-            return productIdentifiers.dictionaryWithValues { productID in
-                let status: IntroEligibilityStatus
-                if let product = productsByID[productID] {
-                    status = product.introductoryDiscount != nil ? .eligible : .noIntroOfferExists
-                } else {
-                    status = .unknown
-                }
-                return IntroEligibility(eligibilityStatus: status)
-            }
-        }
-
         let startTime = self.dateProvider.now()
         let didCheckStoreKit = Atomic(false)
         let result: [String: IntroEligibility]

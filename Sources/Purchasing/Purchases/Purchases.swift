@@ -281,8 +281,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     private let offlineEntitlementsManager: OfflineEntitlementsManager
     private let productsManager: ProductsManagerType
     private let customerInfoManager: CustomerInfoManager
-    private let remoteConfigManager: RemoteConfigManagerType
-    private let sdkSettingsConfigProvider: SDKSettingsConfigProviderType
 
     private let trialOrIntroPriceEligibilityChecker: CachingTrialOrIntroPriceEligibilityChecker
     private let purchasedProductsFetcher: PurchasedProductsFetcherType?
@@ -292,12 +290,10 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     fileprivate let systemInfo: SystemInfo
     private let storeMessagesHelper: StoreMessagesHelperType?
     private var customerInfoObservationDisposable: (() -> Void)?
-    private let healthManager: SDKHealthManager
 
     private let syncAttributesAndOfferingsIfNeededRateLimiter = RateLimiter(maxCalls: 5, period: 60)
     private let overridePreferredUILocaleRateLimiter = RateLimiter(maxCalls: 2, period: 60)
     private let diagnosticsTracker: DiagnosticsTrackerType?
-    private let virtualCurrencyManager: VirtualCurrencyManagerType
 
     /// The ``Configuration`` used to configure this instance, if it was created via
     /// ``Purchases/configure(with:)-3wmd0`` (or one of its overloads). Used by
@@ -355,8 +351,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             preferredLocalesProvider: PreferredLocalesProvider(preferredLocaleOverride: preferredLocale)
         )
 
-        apiKeyValidationResult.checkForSimulatedStoreAPIKeyInRelease(systemInfo: systemInfo, apiKey: apiKey)
-
         let eTagManager = ETagManager()
         let accessGroup = keychainAccessGroup.map { Keychain.AccessGroup(accessGroup: $0, appIdentifier: apiKey) }
         let tokenManager = TokenManager(enabled: iamEnabled, storage: Keychain(access: accessGroup))
@@ -370,12 +364,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let purchasedProductsFetcher = OfflineCustomerInfoCreator.createPurchasedProductsFetcherIfAvailable(
             diagnosticsTracker: diagnosticsTracker
         )
-        let transactionFetcher: StoreKit2TransactionFetcherType = systemInfo.isSimulatedStoreAPIKey
-            ? SimulatedStoreTransactionFetcher()
-            : StoreKit2TransactionFetcher(diagnosticsTracker: diagnosticsTracker)
-
-        let remoteConfigDiskCache = systemInfo.remoteConfigEnabled ? RemoteConfigDiskCache() : nil
-        let apiSourceProvider = RemoteConfigSourceProvider(topicStore: remoteConfigDiskCache)
+        let transactionFetcher = StoreKit2TransactionFetcher(diagnosticsTracker: diagnosticsTracker)
 
         // One instance for every request kind that consults the per-host fail-fast memory: both backend
         // HTTPClients and the blob downloader.
@@ -396,13 +385,10 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                 customEntitlementComputation: systemInfo.dangerousSettings.customEntitlementComputation
             ),
             diagnosticsTracker: diagnosticsTracker,
-            apiSourceProvider: apiSourceProvider,
             timeoutManager: requestTimeoutManager,
         )
 
         let paymentQueueWrapper = PaymentQueueWrapper()
-
-        let simulatedStorePurchaseHandler = SimulatedStorePurchaseHandler(systemInfo: systemInfo)
 
         let offeringsFactory = OfferingsFactory(systemInfo: systemInfo)
 
@@ -471,28 +457,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                               appUserID: appUserID
         )
         customerInfoManager.currentUserProvider = identityManager
-        let remoteConfigManager: RemoteConfigManagerType = {
-            guard let remoteConfigDiskCache else { return NoOpRemoteConfigManager() }
-
-            let blobStore = RemoteConfigBlobStore()
-            let blobFetcher = RemoteConfigBlobFetcher(
-                blobStore: blobStore,
-                sourceProvider: apiSourceProvider,
-                downloader: URLSessionRemoteConfigBlobDownloader(timeoutManager: requestTimeoutManager)
-            )
-
-            return RemoteConfigManager(
-                remoteConfigAPI: backend.remoteConfigAPI,
-                diskCache: remoteConfigDiskCache,
-                blobStore: blobStore,
-                blobFetcher: blobFetcher,
-                currentUserProvider: identityManager,
-                cacheDurationInSeconds: { isAppBackgrounded in
-                    deviceCache.cacheDurationInSeconds(isAppBackgrounded: isAppBackgrounded)
-                }
-            )
-        }()
-        identityManager.remoteConfigManager = remoteConfigManager
         tokenManager.currentUserProvider = identityManager
 
         let attributionPoster = AttributionPoster(deviceCache: deviceCache,
@@ -514,8 +478,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                                          diagnosticsTracker: diagnosticsTracker,
                                                          groupEligibilityCache: .init())
         )
-
-        let sdkSettingsConfigProvider = SDKSettingsConfigProvider(manager: remoteConfigManager)
 
         let offeringsManager = OfferingsManager(deviceCache: deviceCache,
                                                 operationDispatcher: operationDispatcher,
@@ -554,9 +516,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: systemInfo)
 
         let notificationCenter: NotificationCenter = .default
-        if systemInfo.remoteConfigEnabled {
-            remoteConfigManager.addConfigLifecycleObservers([sdkSettingsConfigProvider])
-        }
         let purchasesOrchestrator: PurchasesOrchestrator = {
             if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
                 let storeKit2ObserverModePurchaseDetector = StoreKit2ObserverModePurchaseDetector(
@@ -567,7 +526,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                 return .init(
                     productsManager: productsManager,
                     paymentQueueWrapper: paymentQueueWrapper,
-                    simulatedStorePurchaseHandler: simulatedStorePurchaseHandler,
                     systemInfo: systemInfo,
                     subscriberAttributes: subscriberAttributes,
                     operationDispatcher: operationDispatcher,
@@ -596,7 +554,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                 return .init(
                     productsManager: productsManager,
                     paymentQueueWrapper: paymentQueueWrapper,
-                    simulatedStorePurchaseHandler: simulatedStorePurchaseHandler,
                     systemInfo: systemInfo,
                     subscriberAttributes: subscriberAttributes,
                     operationDispatcher: operationDispatcher,
@@ -616,14 +573,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                 )
             }
         }()
-
-        let virtualCurrencyManager = VirtualCurrencyManager(
-            identityManager: identityManager,
-            deviceCache: deviceCache,
-            backend: backend,
-            systemInfo: systemInfo
-        )
-        let healthManager = SDKHealthManager(backend: backend, identityManager: identityManager)
 
         let transactionMetadataSyncHelper = TransactionMetadataSyncHelper(
             customerInfoManager: customerInfoManager,
@@ -650,16 +599,12 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                   customerInfoManager: customerInfoManager,
                   productsManager: productsManager,
                   offeringsManager: offeringsManager,
-                  remoteConfigManager: remoteConfigManager,
-                  sdkSettingsConfigProvider: sdkSettingsConfigProvider,
                   offlineEntitlementsManager: offlineEntitlementsManager,
                   purchasesOrchestrator: purchasesOrchestrator,
                   purchasedProductsFetcher: purchasedProductsFetcher,
                   trialOrIntroPriceEligibilityChecker: trialOrIntroPriceChecker,
                   storeMessagesHelper: storeMessagesHelper,
                   diagnosticsTracker: diagnosticsTracker,
-                  virtualCurrencyManager: virtualCurrencyManager,
-                  healthManager: healthManager,
                   transactionMetadataSyncHelper: transactionMetadataSyncHelper,
                   currentConfiguration: currentConfiguration
         )
@@ -684,16 +629,12 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
          customerInfoManager: CustomerInfoManager,
          productsManager: ProductsManagerType,
          offeringsManager: OfferingsManager,
-         remoteConfigManager: RemoteConfigManagerType,
-         sdkSettingsConfigProvider: SDKSettingsConfigProviderType,
          offlineEntitlementsManager: OfflineEntitlementsManager,
          purchasesOrchestrator: PurchasesOrchestrator,
          purchasedProductsFetcher: PurchasedProductsFetcherType?,
          trialOrIntroPriceEligibilityChecker: CachingTrialOrIntroPriceEligibilityChecker,
          storeMessagesHelper: StoreMessagesHelperType?,
          diagnosticsTracker: DiagnosticsTrackerType?,
-         virtualCurrencyManager: VirtualCurrencyManagerType,
-         healthManager: SDKHealthManager,
          transactionMetadataSyncHelper: TransactionMetadataSyncHelper,
          currentConfiguration: Configuration?
     ) {
@@ -738,18 +679,12 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         self.customerInfoManager = customerInfoManager
         self.productsManager = productsManager
         self.offeringsManager = offeringsManager
-        self.remoteConfigManager = systemInfo.remoteConfigEnabled
-            ? remoteConfigManager
-            : NoOpRemoteConfigManager()
-        self.sdkSettingsConfigProvider = sdkSettingsConfigProvider
         self.offlineEntitlementsManager = offlineEntitlementsManager
         self.purchasesOrchestrator = purchasesOrchestrator
         self.purchasedProductsFetcher = purchasedProductsFetcher
         self.trialOrIntroPriceEligibilityChecker = trialOrIntroPriceEligibilityChecker
         self.storeMessagesHelper = storeMessagesHelper
         self.diagnosticsTracker = diagnosticsTracker
-        self.virtualCurrencyManager = virtualCurrencyManager
-        self.healthManager = healthManager
         self.transactionMetadataSyncHelper = transactionMetadataSyncHelper
         self.currentConfiguration = currentConfiguration
         self._authentication = Authentication(backend: backend,
@@ -761,15 +696,12 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             customLink: StoreKitExternalPurchaseCustomLink(),
             externalPurchaseTokenAPI: backend.externalPurchaseTokenAPI,
             currentUserProvider: identityManager,
-            settingsProvider: self.sdkSettingsConfigProvider,
             systemInfo: systemInfo
         )
         self.externalPurchaseManager = externalPurchaseManager
 
         super.init()
         self._authentication.internalDelegate = self
-
-        self.identityManager.remoteConfigManager = self.remoteConfigManager
 
         Logger.verbose(Strings.configure.purchases_init(self, paymentQueueWrapper))
 
@@ -780,7 +712,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         #endif
 
         self.purchasesOrchestrator.delegate = self
-        self.sdkSettingsConfigProvider.delegate = self
         #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
         self.attribution.syncAttributesAndOfferingsIfNeededHandler = { completion in
             completion(nil, NewErrorUtils.featureNotAvailableInCustomEntitlementsComputationModeError().asPublicError)
@@ -824,7 +755,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
         self.notificationCenter.removeObserver(self)
         self.paymentQueueWrapper.delegate = nil
-        self.remoteConfigManager.close()
         self.customerInfoObservationDisposable?()
         self.privateDelegate = nil
     }
@@ -1039,10 +969,6 @@ public extension Purchases {
             }
 
             self.systemInfo.isApplicationBackgrounded { isAppBackgrounded in
-                self.remoteConfigManager.refreshRemoteConfig(
-                    fetchContext: .read,
-                    isAppBackgrounded: isAppBackgrounded
-                )
                 self.getOfferings(fetchPolicy: .default, fetchCurrent: true, completion: completion)
             }
         })
@@ -1078,20 +1004,16 @@ extension Purchases: InternalAuthenticatorDelegate {
         case .logIn:
             self.systemInfo.isApplicationBackgrounded { isAppBackgrounded in
                 self.updateOfferingsCache(isAppBackgrounded: isAppBackgrounded)
-                self.remoteConfigManager.refreshRemoteConfig(
-                    fetchContext: .identityChange,
-                    isAppBackgrounded: isAppBackgrounded
-                )
                 didHandle(nil)
             }
 
         case .logOut:
             // .logOut and .identified are both considered "identity changes"
-            self.updateAllCaches(fetchContext: .identityChange, completion: didHandle)
+            self.updateAllCaches(completion: didHandle)
 
         case .identified:
             // .logOut and .identified are both considered "identity changes"
-            self.updateAllCaches(fetchContext: .identityChange, completion: didHandle)
+            self.updateAllCaches(completion: didHandle)
         }
     }
 
@@ -1159,10 +1081,6 @@ extension Purchases {
 
         self.systemInfo.isApplicationBackgrounded { isBackgrounded in
             self.updateOfferingsCache(isAppBackgrounded: isBackgrounded)
-            self.remoteConfigManager.refreshRemoteConfig(
-                fetchContext: .identityChange,
-                isAppBackgrounded: isBackgrounded
-            )
         }
     }
 
@@ -1500,109 +1418,6 @@ public extension Purchases {
     }
 
 }
-
-// MARK: - Virtual Currencies
-#if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-public extension Purchases {
-
-    @objc func getVirtualCurrencies(
-        completion: @escaping @Sendable (VirtualCurrencies?, PublicError?) -> Void
-    ) {
-        Task {
-            do {
-                let virtualCurrencies = try await self.virtualCurrencies()
-                OperationDispatcher.dispatchOnMainActor {
-                    completion(virtualCurrencies, nil)
-                }
-            } catch {
-                let publicError = NewErrorUtils.purchasesError(withUntypedError: error).asPublicError
-                OperationDispatcher.dispatchOnMainActor {
-                    completion(nil, publicError)
-                }
-            }
-        }
-    }
-
-    @objc var cachedVirtualCurrencies: VirtualCurrencies? {
-        return self.virtualCurrencyManager.cachedVirtualCurrencies()
-    }
-
-    func virtualCurrencies() async throws -> VirtualCurrencies {
-        do {
-            return try await self.virtualCurrencyManager.virtualCurrencies()
-        } catch {
-            let publicError = NewErrorUtils.purchasesError(withUntypedError: error).asPublicError
-            throw publicError
-        }
-    }
-
-    @objc func invalidateVirtualCurrenciesCache() {
-        self.virtualCurrencyManager.invalidateVirtualCurrenciesCache()
-    }
-
-    /// Spend virtual currency
-    ///
-    /// Spending virtual currency is only allowed when the SDK is configured using
-    /// ``Configuration.Builder.with(iamEnabled:)``. Attempting to spend virtual currency
-    /// without enabling IAM will result in a thrown error.
-    ///
-    /// - Parameters:
-    ///   - amounts: A dictionary containing the amounts of each currency to spend.
-    ///   The key is virtual currency's `code`, and the value is how much of that currency to spend.
-    ///   All values should be greater than zero. Values less than or equal to zero are ignored.
-    ///
-    ///   If the dictionary is empty or all values are less thn or equal to zero, then no currencies
-    ///   will be spent, and this will return the result of invoking ``virtualCurrencies()``.
-    ///
-    ///   You may specify multiple currencies to spend in a single transaction.
-    ///   - reference: An optional app-specific reference string that refers to this transaction.
-    /// - Returns: The latest ``VirtualCurrencies`` for the user after the transaction has processed
-    @_spi(Internal)
-    func spendVirtualCurrencies(amounts: [String: Int], reference: String? = nil) async throws -> VirtualCurrencies {
-        guard self.tokenManager.enabled else {
-            let message = "Spending virtual currencies requires configuring the SDK .with(iamEnabled: true)"
-            let error = NewErrorUtils.unsupportedError(message: message)
-            throw error
-        }
-
-        do {
-            return try await self.virtualCurrencyManager.spendVirtualCurrencies(amounts: amounts,
-                                                                                reference: reference)
-        } catch {
-            let publicError = NewErrorUtils.purchasesError(withUntypedError: error).asPublicError
-            throw publicError
-        }
-    }
-
-    /// Spend virtual currency
-    ///
-    /// - SeeAlso: ``spendVirtualCurrencies(amounts:reference:)``
-    @_spi(Internal)
-    func spendVirtualCurrency(code: String, amount: Int, reference: String? = nil) async throws -> VirtualCurrencies {
-        return try await spendVirtualCurrencies(amounts: [code: amount], reference: reference)
-    }
-
-    @_spi(Internal)
-    @objc
-    func spendVirtualCurrencies(amounts: [String: Int],
-                                reference: String?,
-                                completion: @escaping (VirtualCurrencies?, PublicError?) -> Void) {
-        Task {
-            do {
-                let virtualCurrencies = try await self.spendVirtualCurrencies(amounts: amounts, reference: reference)
-                OperationDispatcher.dispatchOnMainActor {
-                    completion(virtualCurrencies, nil)
-                }
-            } catch {
-                let publicError = NewErrorUtils.purchasesError(withUntypedError: error).asPublicError
-                OperationDispatcher.dispatchOnMainActor {
-                    completion(nil, publicError)
-                }
-            }
-        }
-    }
-}
-#endif
 
 // swiftlint:enable missing_docs
 
@@ -2141,14 +1956,6 @@ public extension Purchases {
 
 }
 
-extension Purchases: SDKSettingsConfigProviderDelegate {
-
-    func sdkSettingsConfigProviderDidUpdate(_ settings: SDKSettings) {
-        self.systemInfo.setPreferApplicationLocale(settings.paywalls?.preferApplicationLocale == true)
-    }
-
-}
-
 // @unchecked because:
 // - It contains `NotificationCenter`, which isn't thread-safe as of Swift 5.7.
 // - It has a mutable `privateDelegate` (this isn't actually thread-safe!)
@@ -2185,13 +1992,6 @@ extension Purchases {
         return self.systemInfo.preferredLocaleOverride
     }
 
-    // Exposes whether workflows and remote config are available to RevenueCatUI, which
-    // can't see the custom entitlement computation mode.
-    // swiftlint:disable missing_docs
-    @_spi(Internal) public var remoteConfigEnabled: Bool {
-        return self.systemInfo.remoteConfigEnabled
-    }
-
     // swiftlint:disable missing_docs
     @_spi(Internal) public static var installationMethod: String {
         return SystemInfo.installationMethod
@@ -2199,20 +1999,6 @@ extension Purchases {
 }
 
 extension Purchases: InternalPurchasesType {
-
-    internal func healthRequest(signatureVerification: Bool) async throws {
-        do {
-            try await self.backend.healthRequest(signatureVerification: signatureVerification)
-        } catch {
-            throw NewErrorUtils.purchasesError(withUntypedError: error)
-        }
-    }
-
-    #if DEBUG
-    internal func healthReport() async -> PurchasesDiagnostics.SDKHealthReport {
-        await self.healthManager.healthReport()
-    }
-    #endif
 
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     func productEntitlementMapping() async throws -> ProductEntitlementMapping {
@@ -2360,7 +2146,6 @@ private extension Purchases {
         let appUserID = self.appUserID
         self.updateAllCachesIfNeeded(
             isAppBackgrounded: false,
-            fetchContext: .foreground,
             customerInfoCompletion: { [weak self] result in
                 guard case .success = result, self?.appUserID == appUserID else { return }
                 self?.dispatchSyncSubscriberAttributes()
@@ -2441,47 +2226,14 @@ private extension Purchases {
             self.operationDispatcher.dispatchOnWorkerThread { [weak self] in
                 self?.updateAllCaches(
                     isAppBackgrounded: isBackgrounded,
-                    fetchContext: .appStart,
                     completion: nil
                 )
-
-                // Run the health check after all cache operations have been
-                // enqueued on the serial queue, so it doesn't block user-facing requests.
-                #if DEBUG && !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-                self?.enqueueHealthCheckIfNeeded()
-                #endif
             }
         }
     }
-
-    #if DEBUG && !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-    private func enqueueHealthCheckIfNeeded() {
-        // This is a workaround and needs to be fixed at some point. Explanation:
-        // The StoreKit integration tests are very time sensitive and set very
-        // short expiry times for most products. This results in flakiness, which
-        // is further aggravated by the fact that the health check adds an extra async
-        // method and thus an extra delay.
-        // To avoid this, we skip the health check when running integration tests.
-        // This is not ideal, and we should consider making the tests more resilient
-        // in the future.
-        guard !ProcessInfo.isRunningIntegrationTests else { return }
-
-        let appUserID = self.appUserID
-
-        Task { [weak self] in
-            guard let availability = try? await self?.backend.healthReportAvailabilityRequest(
-                appUserID: appUserID
-            ), availability.reportLogs else {
-                return
-            }
-            await self?.healthManager.logSDKHealthReportOutcome()
-        }
-    }
-    #endif
 
     func updateAllCachesIfNeeded(
         isAppBackgrounded: Bool,
-        fetchContext: RemoteConfigFetchContext,
         customerInfoCompletion: CustomerInfoManager.CustomerInfoCompletion? = nil
     ) {
         guard !self.systemInfo.dangerousSettings.uiPreviewMode else {
@@ -2504,20 +2256,14 @@ private extension Purchases {
             self.updateOfferingsCache(isAppBackgrounded: isAppBackgrounded)
         }
 
-        self.remoteConfigManager.refreshRemoteConfigIfStale(
-            fetchContext: fetchContext,
-            isAppBackgrounded: isAppBackgrounded
-        )
     }
 
     func updateAllCaches(
-        fetchContext: RemoteConfigFetchContext,
         completion: ((Result<CustomerInfo, PublicError>) -> Void)?
     ) {
         self.systemInfo.isApplicationBackgrounded { isAppBackgrounded in
             self.updateAllCaches(
                 isAppBackgrounded: isAppBackgrounded,
-                fetchContext: fetchContext,
                 completion: completion
             )
         }
@@ -2525,7 +2271,6 @@ private extension Purchases {
 
     func updateAllCaches(
         isAppBackgrounded: Bool,
-        fetchContext: RemoteConfigFetchContext,
         completion: ((Result<CustomerInfo, PublicError>) -> Void)?
     ) {
         Logger.verbose(Strings.purchase.updating_all_caches)
@@ -2549,10 +2294,6 @@ private extension Purchases {
         }
 
         self.updateOfferingsCache(isAppBackgrounded: isAppBackgrounded)
-        self.remoteConfigManager.refreshRemoteConfig(
-            fetchContext: fetchContext,
-            isAppBackgrounded: isAppBackgrounded
-        )
     }
 
     // Used when delegate is being set
