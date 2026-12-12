@@ -41,7 +41,6 @@ struct PostReceiptSource: Equatable {
 struct PurchasedTransactionData {
 
     var presentedOfferingContext: PresentedOfferingContext?
-    var presentedPaywall: PaywallEvent?
     var unsyncedAttributes: SubscriberAttribute.Dictionary?
     var metadata: [String: String]?
     var aadAttributionToken: String?
@@ -145,7 +144,7 @@ final class TransactionPoster: TransactionPosterType {
             transactionDate: transaction.purchaseDate,
             offeringID: data.presentedOfferingContext?.offeringIdentifier,
             placementID: data.presentedOfferingContext?.placementIdentifier,
-            paywallSessionID: data.presentedPaywall?.data.sessionIdentifier
+            paywallSessionID: nil
         ))
 
         guard let productIdentifier = transaction.productIdentifier.notEmpty else {
@@ -371,8 +370,7 @@ extension TransactionPoster {
         )
         let shouldStoreMetadata = storedTransactionMetadata == nil && (
             postReceiptSource.initiationSource == .purchase ||
-            purchasedTransactionData.presentedOfferingContext != nil ||
-            purchasedTransactionData.presentedPaywall != nil
+            purchasedTransactionData.presentedOfferingContext != nil
         )
 
         let containsAttributionData = storedTransactionMetadata != nil || shouldStoreMetadata

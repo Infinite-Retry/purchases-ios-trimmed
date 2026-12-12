@@ -85,24 +85,6 @@ class InternalAPI {
     #endif
 
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    func postFeatureEvents(events: [StoredFeatureEvent], completion: @escaping ResponseHandler) {
-        guard !events.isEmpty else {
-            completion(nil)
-            return
-        }
-
-        let request = FeatureEventsRequest(events: events)
-        let operation = PostFeatureEventsOperation(
-            configuration: .init(httpClient: self.backendConfig.httpClient),
-            request: request,
-            path: .postFeatureEvents,
-            responseHandler: completion
-        )
-
-        self.backendConfig.operationQueue.addOperation(operation)
-    }
-
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
     func postDiagnosticsEvents(events: [DiagnosticsEvent], completion: @escaping ResponseHandler) {
         guard !events.isEmpty else {
             completion(nil)
@@ -116,51 +98,14 @@ class InternalAPI {
         self.backendConfig.addDiagnosticsOperation(operation, delay: .long)
     }
 
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    func postAdEvents(events: [StoredAdEvent], completion: @escaping ResponseHandler) {
-        guard !events.isEmpty else {
-            completion(nil)
-            return
-        }
-
-        let request = AdEventsRequest(events: events)
-        let operation = PostAdEventsOperation(
-            configuration: .init(httpClient: self.backendConfig.httpClient),
-            request: request,
-            path: .postAdEvents,
-            responseHandler: completion
-        )
-
-        self.backendConfig.operationQueue.addOperation(operation)
-    }
-
 }
 
 extension InternalAPI {
-
-    /// - Throws: `BackendError`
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    func postFeatureEvents(events: [StoredFeatureEvent]) async throws {
-        let error = await Async.call { completion in
-            self.postFeatureEvents(events: events, completion: completion)
-        }
-
-        if let error { throw error }
-    }
 
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
     func postDiagnosticsEvents(events: [DiagnosticsEvent]) async throws {
         let error = await Async.call { completion in
             self.postDiagnosticsEvents(events: events, completion: completion)
-        }
-
-        if let error { throw error }
-    }
-
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    func postAdEvents(events: [StoredAdEvent]) async throws {
-        let error = await Async.call { completion in
-            self.postAdEvents(events: events, completion: completion)
         }
 
         if let error { throw error }

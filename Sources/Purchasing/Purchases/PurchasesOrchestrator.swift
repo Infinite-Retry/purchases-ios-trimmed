@@ -75,10 +75,7 @@ final class PurchasesOrchestrator {
     private let beginRefundRequestHelper: BeginRefundRequestHelper
     private let storeMessagesHelper: StoreMessagesHelperType?
     private let winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?
-    private let eventsManager: EventsManagerType?
     private let dateProvider: DateProvider
-    private let checkpointsManager = Atomic<AnyObject?>(nil)
-    private let checkpointResolver: CheckpointWorkflowResolver
     private let storeKit2ProductPurchaser: StoreKit2ProductPurchaserType
 
     let notificationCenter: NotificationCenter
@@ -157,8 +154,6 @@ final class PurchasesOrchestrator {
                      diagnosticsSynchronizer: DiagnosticsSynchronizerType?,
                      diagnosticsTracker: DiagnosticsTrackerType?,
                      winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?,
-                     eventsManager: EventsManagerType?,
-                     checkpointResolver: CheckpointWorkflowResolver = DisabledCheckpointWorkflowResolver(),
                      dateProvider: DateProvider = DateProvider(),
                      notificationCenter: NotificationCenter = .default
     ) {
@@ -184,9 +179,7 @@ final class PurchasesOrchestrator {
             storeMessagesHelper: storeMessagesHelper,
             diagnosticsTracker: diagnosticsTracker,
             winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
-            eventsManager: eventsManager,
             storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-            checkpointResolver: checkpointResolver,
             dateProvider: dateProvider,
             notificationCenter: notificationCenter
         )
@@ -244,9 +237,7 @@ final class PurchasesOrchestrator {
          storeMessagesHelper: StoreMessagesHelperType?,
          diagnosticsTracker: DiagnosticsTrackerType?,
          winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?,
-         eventsManager: EventsManagerType?,
          storeKit2ProductPurchaser: StoreKit2ProductPurchaserType,
-         checkpointResolver: CheckpointWorkflowResolver = DisabledCheckpointWorkflowResolver(),
          dateProvider: DateProvider = DateProvider(),
          notificationCenter: NotificationCenter = .default
     ) {
@@ -271,57 +262,11 @@ final class PurchasesOrchestrator {
         self.storeMessagesHelper = storeMessagesHelper
         self._diagnosticsTracker = diagnosticsTracker
         self.winBackOfferEligibilityCalculator = winBackOfferEligibilityCalculator
-        self.eventsManager = eventsManager
         self.storeKit2ProductPurchaser = storeKit2ProductPurchaser
-        self.checkpointResolver = checkpointResolver
         self.dateProvider = dateProvider
         self.notificationCenter = notificationCenter
 
         Logger.verbose(Strings.purchase.purchases_orchestrator_init(self))
-    }
-
-    func getOrCreateCheckpointsManager<Manager: AnyObject>(
-        _ create: () -> Manager
-    ) -> Manager {
-        return self.checkpointsManager.modify { storedManager in
-            if let existingManager = storedManager as? Manager {
-                return existingManager
-            }
-
-            let newManager = create()
-            storedManager = newManager
-            return newManager
-        }
-    }
-
-    func resolveCheckpoint(
-        identifier: String,
-        params: CheckpointParams
-    ) async throws -> CheckpointResolution {
-        // Dated before resolving, which awaits the network, and tracked after so the hit carries what it
-        // resolved to.
-        let date = self.dateProvider.now()
-        let identifier = identifier.lowercased()
-
-        let resolved = try await self.checkpointResolver.resolve(
-            identifier: identifier,
-            params: params
-        )
-
-        await self.trackCheckpointHit(identifier: identifier, date: date, resolved: resolved)
-
-        return resolved.resolution
-    }
-
-    private func trackCheckpointHit(identifier: String, date: Date, resolved: ResolvedCheckpoint) async {
-        guard #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *),
-              let manager = self.eventsManager else { return }
-
-        await manager.track(
-            featureEvent: CheckpointEvent.hit(
-                .init(identifier: identifier, date: date, resolved: resolved)
-            )
-        )
     }
 
     deinit {
@@ -505,7 +450,6 @@ final class PurchasesOrchestrator {
                   promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions? = nil,
                   presentationContext: PresentationContext? = nil,
                   metadata: [String: String]? = nil,
-                  paywallEvent: PaywallEvent? = nil,
                   quantity: Int? = nil,
                   trackDiagnostics: Bool,
                   completion: @escaping PurchaseCompletedBlock) {
@@ -533,7 +477,6 @@ final class PurchasesOrchestrator {
             self.purchase(sk1Product: sk1Product,
                           payment: payment,
                           package: package,
-                          paywallEvent: paywallEvent,
                           quantity: quantity,
                           wrapper: storeKit1Wrapper,
                           completion: completionWithTracking)
@@ -556,13 +499,11 @@ final class PurchasesOrchestrator {
                           promotionalOfferOptions: promotionalOfferOptions,
                           presentationContext: presentationContext,
                           metadata: metadata,
-                          paywallEvent: paywallEvent,
                           quantity: quantity,
                           completion: completionWithTracking)
         } else if let simulatedStoreProduct = product.testStoreProduct {
             let context = SimulatedStorePurchaseContext(
                 presentedOfferingContext: package?.presentedOfferingContext,
-                paywallEvent: paywallEvent,
                 metadata: metadata,
                 presentationContext: presentationContext
             )
@@ -596,7 +537,6 @@ final class PurchasesOrchestrator {
     func purchase(sk1Product: SK1Product,
                   payment: SKMutablePayment,
                   package: Package?,
-                  paywallEvent: PaywallEvent? = nil,
                   quantity: Int? = nil,
                   wrapper: StoreKit1Wrapper,
                   completion: @escaping PurchaseCompletedBlock) {
@@ -631,7 +571,6 @@ final class PurchasesOrchestrator {
 
         self.cachePurchaseData(
             presentedOfferingContext: package?.presentedOfferingContext,
-            paywallEvent: paywallEvent,
             productIdentifier: productIdentifier
         )
 
@@ -669,7 +608,6 @@ final class PurchasesOrchestrator {
                             productIdentifier: productIdentifier
                         ))
 
-                        self.postFeatureEventsIfNeeded()
                     }
                 }
 
@@ -693,7 +631,6 @@ final class PurchasesOrchestrator {
                   promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions?,
                   presentationContext: PresentationContext?,
                   metadata: [String: String]? = nil,
-                  paywallEvent: PaywallEvent? = nil,
                   quantity: Int? = nil,
                   completion: @escaping PurchaseCompletedBlock) {
         _ = Task<Void, Never> {
@@ -707,7 +644,6 @@ final class PurchasesOrchestrator {
                     billingPlanType: billingPlanType,
                     promotionalOfferOptions: promotionalOfferOptions,
                     metadata: metadata,
-                    paywallEvent: paywallEvent,
                     quantity: quantity,
                     presentationContext: presentationContext
                 )
@@ -749,7 +685,6 @@ final class PurchasesOrchestrator {
                   billingPlanType: BillingPlanType?,
                   promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions?,
                   metadata: [String: String]? = nil,
-                  paywallEvent: PaywallEvent? = nil,
                   quantity: Int? = nil,
                   presentationContext: PresentationContext? = nil) async throws -> PurchaseResultData {
         // Run the purchase + receipt post as a task that a concurrent queue-initiated receipt post for
@@ -766,7 +701,6 @@ final class PurchasesOrchestrator {
                 billingPlanType: billingPlanType,
                 promotionalOfferOptions: promotionalOfferOptions,
                 metadata: metadata,
-                paywallEvent: paywallEvent,
                 quantity: quantity,
                 presentationContext: presentationContext
             )
@@ -803,7 +737,6 @@ final class PurchasesOrchestrator {
         billingPlanType: BillingPlanType?,
         promotionalOfferOptions: StoreKit2PromotionalOfferPurchaseOptions?,
         metadata: [String: String]? = nil,
-        paywallEvent: PaywallEvent? = nil,
         quantity: Int? = nil,
         presentationContext: PresentationContext? = nil
     ) async throws -> PurchaseResultData {
@@ -974,10 +907,8 @@ final class PurchasesOrchestrator {
                     transaction,
                     .purchase,
                     metadata,
-                    presentedOfferingContext: presentedOfferingContext,
-                    presentedPaywall: paywallEvent
+                    presentedOfferingContext: presentedOfferingContext
                 )
-                self.postFeatureEventsIfNeeded()
             } else {
                 // `transaction` would be `nil` for `Product.PurchaseResult.pending` and
                 // `Product.PurchaseResult.userCancelled`.
@@ -1082,10 +1013,9 @@ final class PurchasesOrchestrator {
     /// the `@_spi(Internal)` API. The SK1 purchase path also calls this internally.
     func cachePurchaseData(
         presentedOfferingContext: PresentedOfferingContext?,
-        paywallEvent: PaywallEvent?,
         productIdentifier: String
     ) {
-        guard presentedOfferingContext != nil || paywallEvent != nil else { return }
+        guard presentedOfferingContext != nil else { return }
 
         if let offeringContext = presentedOfferingContext {
             Logger.debug(Strings.purchase.caching_presented_offering_identifier(
@@ -1093,13 +1023,9 @@ final class PurchasesOrchestrator {
                 productID: productIdentifier
             ))
         }
-        if paywallEvent != nil {
-            Logger.verbose(Strings.paywalls.caching_purchase_initiated_paywall)
-        }
 
         let cached = CachedPurchaseContext(
             offeringContext: presentedOfferingContext,
-            paywallEvent: paywallEvent,
             cacheDate: self.dateProvider.now()
         )
         self.cachedPurchaseContextByProductID.modify { $0[productIdentifier] = cached }
@@ -1118,34 +1044,6 @@ final class PurchasesOrchestrator {
 
         Logger.debug(Strings.purchase.sk2_queue_receipt_post_waiting_for_purchase(productID: productIdentifier))
         _ = await purchaseTask.result
-    }
-
-    func postEventsIfNeeded(delayed: Bool = false) {
-        guard #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *),
-              let manager = self.eventsManager else { return }
-
-        if delayed {
-            self.operationDispatcher.dispatchOnWorkerThread(jitterableDelay: .long) {
-                manager.flushAllEventsWithBackgroundTask(batchSize: EventsManager.defaultEventBatchSize)
-            }
-        } else {
-            // When backgrounding, the app only has about 5 seconds to perform work
-            manager.flushAllEventsWithBackgroundTask(batchSize: EventsManager.defaultEventBatchSize)
-        }
-    }
-
-    func postFeatureEventsIfNeeded(delayed: Bool = false) {
-        guard #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *),
-              let manager = self.eventsManager else { return }
-
-        if delayed {
-            self.operationDispatcher.dispatchOnWorkerThread(jitterableDelay: .long) {
-                manager.flushFeatureEventsWithBackgroundTask(batchSize: EventsManager.defaultEventBatchSize)
-            }
-        } else {
-            // When backgrounding, the app only has about 5 seconds to perform work
-            manager.flushFeatureEventsWithBackgroundTask(batchSize: EventsManager.defaultEventBatchSize)
-        }
     }
 
 #if os(iOS) || os(macOS) || VISION_OS
@@ -1640,14 +1538,12 @@ extension PurchasesOrchestrator: StoreKit2TransactionListenerDelegate {
 
         let cached = isKnownRenewal ? nil : self.getAndRemoveCachedPurchaseContext(for: transaction)
         let offeringContext = cached?.offeringContext
-        let paywall = cached?.paywallEvent
 
         let storefront = await self.storefront(from: transaction)
         let subscriberAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
         let adServicesToken = await self.attribution.unsyncedAdServicesToken
         let transactionData: PurchasedTransactionData = .init(
             presentedOfferingContext: offeringContext,
-            presentedPaywall: paywall,
             unsyncedAttributes: subscriberAttributes,
             aadAttributionToken: adServicesToken,
             storeCountry: storefront?.countryCode
@@ -2066,12 +1962,10 @@ private extension PurchasesOrchestrator {
         // Don't attribute offering context or paywall data for restored transactions
         let cached = restored ? nil : self.getAndRemoveCachedPurchaseContext(for: purchasedTransaction)
         let offeringContext = cached?.offeringContext
-        let paywall = cached?.paywallEvent
         let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
         self.attribution.unsyncedAdServicesToken { adServicesToken in
             let transactionData: PurchasedTransactionData = .init(
                 presentedOfferingContext: offeringContext,
-                presentedPaywall: paywall,
                 unsyncedAttributes: unsyncedAttributes,
                 aadAttributionToken: adServicesToken,
                 storeCountry: storefront?.countryCode
@@ -2126,7 +2020,6 @@ private extension PurchasesOrchestrator {
     /// context corresponds to a specific transaction (not an older/newer one).
     struct CachedPurchaseContext {
         let offeringContext: PresentedOfferingContext?
-        let paywallEvent: PaywallEvent?
         let cacheDate: Date
     }
 
@@ -2276,7 +2169,6 @@ private extension PurchasesOrchestrator {
 private struct SimulatedStorePurchaseContext {
 
     let presentedOfferingContext: PresentedOfferingContext?
-    let paywallEvent: PaywallEvent?
     let metadata: [String: String]?
     let presentationContext: PresentationContext?
 
@@ -2321,8 +2213,7 @@ private extension PurchasesOrchestrator {
                 do {
                     let customerInfo = try await self.handlePurchasedTransaction(
                         transaction, .purchase, context.metadata,
-                        presentedOfferingContext: context.presentedOfferingContext,
-                        presentedPaywall: context.paywallEvent
+                        presentedOfferingContext: context.presentedOfferingContext
                     )
                     await completion(transaction, customerInfo, nil, false)
                 } catch {
@@ -2442,17 +2333,14 @@ extension PurchasesOrchestrator {
         _ transaction: StoreTransaction,
         _ initiationSource: PostReceiptSource.InitiationSource,
         _ metadata: [String: String]?,
-        presentedOfferingContext: PresentedOfferingContext? = nil,
-        presentedPaywall: PaywallEvent? = nil
+        presentedOfferingContext: PresentedOfferingContext? = nil
     ) async throws -> CustomerInfo {
         let cached = self.getAndRemoveCachedPurchaseContext(for: transaction)
         let offeringContext = presentedOfferingContext ?? cached?.offeringContext
-        let paywall = presentedPaywall ?? cached?.paywallEvent
         let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
         let adServicesToken = await self.attribution.unsyncedAdServicesToken
         let transactionData: PurchasedTransactionData = .init(
             presentedOfferingContext: offeringContext,
-            presentedPaywall: paywall,
             unsyncedAttributes: unsyncedAttributes,
             metadata: metadata,
             aadAttributionToken: adServicesToken,

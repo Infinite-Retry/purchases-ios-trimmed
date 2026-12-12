@@ -30,12 +30,8 @@ struct OfferingsResponse {
         let identifier: String
         let description: String
         let packages: [Package]
-        @IgnoreDecodeErrors<PaywallData?>
-        var paywall: PaywallData?
         @DefaultDecodable.EmptyDictionary
         var metadata: [String: AnyDecodable]
-        var paywallComponents: PaywallComponentsData?
-        var hasPaywallComponents: Bool = false
         let webCheckoutUrl: URL?
     }
 
@@ -54,7 +50,6 @@ struct OfferingsResponse {
     let offerings: [Offering]
     let placements: Placements?
     let targeting: Targeting?
-    let uiConfig: UIConfig?
 
 }
 
@@ -100,10 +95,7 @@ extension OfferingsResponse.Offering: Codable, Equatable {
         case identifier
         case description
         case packages
-        case paywall
         case metadata
-        case paywallComponents
-        case hasPaywallComponents
         case webCheckoutUrl
     }
 
@@ -113,29 +105,11 @@ extension OfferingsResponse.Offering: Codable, Equatable {
         self.identifier = try container.decode(String.self, forKey: .identifier)
         self.description = try container.decode(String.self, forKey: .description)
         self.packages = try container.decode([Package].self, forKey: .packages)
-        self._paywall = container.decode(IgnoreDecodeErrors<PaywallData?>.self, forKey: .paywall)
         self._metadata = try container.decode(
             DefaultDecodable.EmptyDictionary<[String: AnyDecodable]>.self,
             forKey: .metadata
         )
         self.webCheckoutUrl = try container.decodeIfPresent(URL.self, forKey: .webCheckoutUrl)
-
-        let explicitHasPaywallComponents = try container.decodeIfPresent(
-            Bool.self,
-            forKey: .hasPaywallComponents
-        )
-        self.paywallComponents = nil
-        self.hasPaywallComponents = explicitHasPaywallComponents
-            ?? Self.hasNonNullValue(in: container, forKey: .paywallComponents)
-            ?? false
-    }
-
-    private static func hasNonNullValue(
-        in container: KeyedDecodingContainer<CodingKeys>,
-        forKey key: CodingKeys
-    ) -> Bool? {
-        guard container.contains(key) else { return nil }
-        return (try? container.decodeNil(forKey: key)) == false
     }
 
 }

@@ -22,10 +22,8 @@ class Backend {
     let offlineEntitlements: OfflineEntitlementsAPI
     let customer: CustomerAPI
     let internalAPI: InternalAPI
-    let customerCenterConfig: CustomerCenterConfigAPI
     let externalPurchaseTokenAPI: ExternalPurchaseTokenAPI
     let virtualCurrenciesAPI: VirtualCurrenciesAPI
-    let adsAPI: AdsAPI
     let remoteConfigAPI: RemoteConfigAPI
 
     private let config: BackendConfiguration
@@ -41,7 +39,6 @@ class Backend {
         diagnosticsTracker: DiagnosticsTrackerType?,
         apiSourceProvider: RemoteConfigSourceProviderType?,
         timeoutManager: HTTPRequestTimeoutManagerType,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType,
         dateProvider: DateProvider = DateProvider()
     ) {
         // A single `apiSourceFailover` shared by every lane's HTTPClient, so they all walk one source
@@ -64,21 +61,18 @@ class Backend {
         let lanes = factory.makeLanes(dedicatedLanes: [.remoteConfig, .checkout])
         self.init(
             lanes: lanes,
-            attributionFetcher: attributionFetcher,
-            subscriberDimensionsStore: subscriberDimensionsStore
+            attributionFetcher: attributionFetcher
         )
     }
 
     convenience init(
         lanes: BackendLanes,
-        attributionFetcher: AttributionFetcher,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType
+        attributionFetcher: AttributionFetcher
     ) {
         let backendConfig = lanes[.default]
         let customer = CustomerAPI(
             backendConfig: backendConfig,
-            attributionFetcher: attributionFetcher,
-            subscriberDimensionsStore: subscriberDimensionsStore
+            attributionFetcher: attributionFetcher
         )
         let identity = IdentityAPI(backendConfig: backendConfig)
         let token = TokenAPI(backendConfig: backendConfig)
@@ -86,10 +80,8 @@ class Backend {
         let webBilling = WebBillingAPI(lanes: lanes)
         let offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
         let internalAPI = InternalAPI(backendConfig: backendConfig)
-        let customerCenterConfig = CustomerCenterConfigAPI(backendConfig: backendConfig)
         let externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: lanes[.checkout])
         let virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
-        let adsAPI = AdsAPI(backendConfig: backendConfig)
         let remoteConfigAPI = RemoteConfigAPI(backendConfig: lanes[.remoteConfig])
 
         self.init(lanes: lanes,
@@ -100,10 +92,8 @@ class Backend {
                   webBillingAPI: webBilling,
                   offlineEntitlements: offlineEntitlements,
                   internalAPI: internalAPI,
-                  customerCenterConfig: customerCenterConfig,
                   externalPurchaseTokenAPI: externalPurchaseTokenAPI,
                   virtualCurrenciesAPI: virtualCurrenciesAPI,
-                  adsAPI: adsAPI,
                   remoteConfigAPI: remoteConfigAPI)
     }
 
@@ -115,10 +105,8 @@ class Backend {
                   webBillingAPI: WebBillingAPI,
                   offlineEntitlements: OfflineEntitlementsAPI,
                   internalAPI: InternalAPI,
-                  customerCenterConfig: CustomerCenterConfigAPI,
                   externalPurchaseTokenAPI: ExternalPurchaseTokenAPI,
                   virtualCurrenciesAPI: VirtualCurrenciesAPI,
-                  adsAPI: AdsAPI,
                   remoteConfigAPI: RemoteConfigAPI) {
         self.config = lanes[.default]
 
@@ -129,10 +117,8 @@ class Backend {
         self.webBilling = webBillingAPI
         self.offlineEntitlements = offlineEntitlements
         self.internalAPI = internalAPI
-        self.customerCenterConfig = customerCenterConfig
         self.externalPurchaseTokenAPI = externalPurchaseTokenAPI
         self.virtualCurrenciesAPI = virtualCurrenciesAPI
-        self.adsAPI = adsAPI
         self.remoteConfigAPI = remoteConfigAPI
     }
 

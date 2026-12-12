@@ -479,23 +479,6 @@ extension HTTPRequest.Path {
                                 iamPathComponent: iamPath)
     }
 
-    static let postHostedCheckout = HTTPRequest.Path(name: "post_hosted_checkout",
-                                                     etagBehavior: .ignore,
-                                                     supportsSignatureVerification: false,
-                                                     needsNonceForSigning: false,
-                                                     pathComponent: "/rcbilling/v1/hosted-checkout")
-
-    static func getHostedCheckoutStatus(operationSessionID: String, appUserID: String) -> Self {
-        let path = "/rcbilling/v1/hosted-checkout/\(operationSessionID.trimmedAndEscaped)" +
-        "?app_user_id=\(appUserID.trimmedAndEscapedForQuery)"
-
-        return HTTPRequest.Path(name: "get_hosted_checkout_status",
-                                etagBehavior: .ignore,
-                                supportsSignatureVerification: false,
-                                needsNonceForSigning: false,
-                                pathComponent: path)
-    }
-
     // MARK: - IAM Token Paths
 
     static let tokenLogin = HTTPRequest.Path(name: "token_login",

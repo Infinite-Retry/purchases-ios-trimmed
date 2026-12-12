@@ -26,11 +26,6 @@ class OfferingsManager {
     private let productsManager: ProductsManagerType
     private let diagnosticsTracker: DiagnosticsTrackerType?
     private let dateProvider: DateProvider
-    // Nil when remote config is unavailable, in which case offerings delivery is unchanged.
-    private let remoteConfigManager: RemoteConfigManagerType?
-    private let uiConfigProvider: UiConfigProvider?
-    private let sdkSettingsConfigProvider: SDKSettingsConfigProviderType?
-    private let workflowAssetPrewarmer: WorkflowAssetPrewarmingType?
 
     init(deviceCache: DeviceCache,
          operationDispatcher: OperationDispatcher,
@@ -39,11 +34,7 @@ class OfferingsManager {
          offeringsFactory: OfferingsFactory,
          productsManager: ProductsManagerType,
          diagnosticsTracker: DiagnosticsTrackerType?,
-         dateProvider: DateProvider = DateProvider(),
-         remoteConfigManager: RemoteConfigManagerType? = nil,
-         uiConfigProvider: UiConfigProvider? = nil,
-         sdkSettingsConfigProvider: SDKSettingsConfigProviderType? = nil,
-         workflowAssetPrewarmer: WorkflowAssetPrewarmingType? = nil) {
+         dateProvider: DateProvider = DateProvider()) {
         self.deviceCache = deviceCache
         self.operationDispatcher = operationDispatcher
         self.systemInfo = systemInfo
@@ -52,10 +43,6 @@ class OfferingsManager {
         self.productsManager = productsManager
         self.diagnosticsTracker = diagnosticsTracker
         self.dateProvider = dateProvider
-        self.remoteConfigManager = remoteConfigManager
-        self.uiConfigProvider = uiConfigProvider
-        self.sdkSettingsConfigProvider = sdkSettingsConfigProvider
-        self.workflowAssetPrewarmer = workflowAssetPrewarmer
     }
 
     func offerings(
@@ -416,24 +403,7 @@ private extension OfferingsManager {
         offerings: Offerings,
         deliver: @escaping () -> Void
     ) {
-        guard let remoteConfigManager = self.remoteConfigManager else {
-            deliver()
-            return
-        }
-        Task {
-            if let sdkSettingsConfigProvider = self.sdkSettingsConfigProvider {
-                let settings = await sdkSettingsConfigProvider.settings()
-                self.systemInfo.setPreferApplicationLocale(settings.paywalls?.preferApplicationLocale == true)
-            }
-            let uiConfigProvider = self.uiConfigProvider ?? UiConfigProvider(manager: remoteConfigManager)
-            async let workflowBodyDataReady: Void = self.cacheWorkflowBodyDataAndScheduleAssetPrewarmingIfNeeded(
-                remoteConfigManager: remoteConfigManager,
-                offerings: offerings
-            )
-            async let uiConfigReady = uiConfigProvider.getUiConfig()
-            _ = await (workflowBodyDataReady, uiConfigReady)
-            deliver()
-        }
+        deliver()
     }
 
     private func deliverCachedOfferingsWhenConfigReady(
@@ -455,23 +425,6 @@ private extension OfferingsManager {
                 self.dispatchCompletionOnMainThreadIfPossible(completion, value: .success(offerings))
             }
         )
-    }
-
-    private func cacheWorkflowBodyDataAndScheduleAssetPrewarmingIfNeeded(
-        remoteConfigManager: RemoteConfigManagerType,
-        offerings: Offerings
-    ) async {
-        if let workflowAssetPrewarmer = self.workflowAssetPrewarmer {
-            await workflowAssetPrewarmer.scheduleAssetPrewarmingForPrefetchedWorkflows(
-                includingOfferingId: offerings.current?.identifier
-            )
-            // Body cache is ready. URL publish reads that cache and must not delay offerings.
-            self.operationDispatcher.dispatchOnWorkerThread {
-                await workflowAssetPrewarmer.publishWebBundleURLs(offerings: offerings)
-            }
-        } else {
-            _ = await remoteConfigManager.awaitTopicAndPrefetchBlobsReady(.workflows)
-        }
     }
 
     private func fetchProducts(

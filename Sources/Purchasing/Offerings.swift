@@ -176,9 +176,6 @@ private extension Offering {
         return Offering(identifier: self.identifier,
                         serverDescription: self.serverDescription,
                         metadata: self.metadata,
-                        paywall: self.paywall,
-                        paywallComponents: self.internalPaywallComponents,
-                        hasPaywallComponents: self.hasPaywallComponents,
                         availablePackages: updatedPackages,
                         webCheckoutUrl: self.webCheckoutUrl
         )
@@ -270,8 +267,7 @@ extension Offerings.Contents: Codable {
                     currentOfferingId: currentOfferingID,
                     offerings: [],
                     placements: nil,
-                    targeting: nil,
-                    uiConfig: nil
+                    targeting: nil
                 ),
                 httpResponseOriginalSource: .mainServer
             ),

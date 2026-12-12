@@ -117,21 +117,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
     private weak var privateDelegate: PurchasesDelegate?
 
-    /// Listener for receiving tracked feature events as dictionaries.
-    /// Set this to monitor events tracked by RevenueCatUI features (paywalls, customer center).
-    @_spi(Internal) public var eventsListener: EventsListener? {
-        get { self.eventsManager?.eventsListener }
-        set { self.eventsManager?.eventsListener = newValue }
-    }
-
-    /// Returns the existing per-instance checkpoints manager, or creates and stores one.
-    @_spi(Internal)
-    public func getOrCreateCheckpointsManager<Manager: AnyObject>(
-        _ create: () -> Manager
-    ) -> Manager {
-        return self.purchasesOrchestrator.getOrCreateCheckpointsManager(create)
-    }
-
     private let operationDispatcher: OperationDispatcher
 
     /**
@@ -285,37 +270,17 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     private let externalPurchaseManager: ExternalPurchaseManager
     private let backend: Backend
     private let deviceCache: DeviceCache
-    private let paywallCache: PaywallCacheWarmingType?
     private let identityManager: IdentityManager
     private let tokenManager: TokenManager
     private let userDefaults: UserDefaults
     private let notificationCenter: NotificationCenter
     private let offeringsFactory: OfferingsFactory
     private let offeringsManager: OfferingsManager
-    private let workflowManager: WorkflowManager
-    private let branchResolver: BranchResolver
     private let offlineEntitlementsManager: OfflineEntitlementsManager
     private let productsManager: ProductsManagerType
     private let customerInfoManager: CustomerInfoManager
-    private let eventsManager: EventsManagerType?
     private let remoteConfigManager: RemoteConfigManagerType
-    private let configuredAdRewardsProvider: ConfiguredAdRewardsProvider
-    private let checkpointsConfigProvider: CheckpointsConfigProviderType
     private let sdkSettingsConfigProvider: SDKSettingsConfigProviderType
-    private let subscriberDimensionsConfigProvider: SubscriberDimensionsConfigProviderType
-
-    private var _adTracker: Any?
-
-    /// The ad tracker for reporting ad impressions, clicks, and revenue to RevenueCat.
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    public var adTracker: AdTracker {
-        if let tracker = _adTracker as? AdTracker {
-            return tracker
-        }
-        let tracker = AdTracker(eventsManager: self.eventsManager)
-        _adTracker = tracker
-        return tracker
-    }
 
     private let trialOrIntroPriceEligibilityChecker: CachingTrialOrIntroPriceEligibilityChecker
     private let purchasedProductsFetcher: PurchasedProductsFetcherType?
@@ -333,9 +298,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     private let overridePreferredUILocaleRateLimiter = RateLimiter(maxCalls: 2, period: 60)
     private let diagnosticsTracker: DiagnosticsTrackerType?
     private let virtualCurrencyManager: VirtualCurrencyManagerType
-    private let hostedCheckoutManager: HostedCheckoutManager
-
-    private let webBundleEventBus: WebBundleEventBus
 
     /// The ``Configuration`` used to configure this instance, if it was created via
     /// ``Purchases/configure(with:)-3wmd0`` (or one of its overloads). Used by
@@ -345,8 +307,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
     /// `nil` when the instance is created via test paths that build `Purchases` directly with
     /// mocks instead of going through a ``Configuration``; those paths opt out of deduplication.
     internal let currentConfiguration: Configuration?
-
-    @_spi(Internal) public let subscriptionHistoryTracker = SubscriptionHistoryTracker()
 
     @_spi(Internal) public let configuredStoreEnvironment: ConfiguredStoreEnvironment
 
@@ -370,8 +330,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                      deviceIdentifierCollectionMode: DeviceIdentifierCollectionMode,
                      iamEnabled: Bool = false,
                      keychainAccessGroup: String? = nil,
-                     currentConfiguration: Configuration?,
-                     webBundleEventBus: WebBundleEventBus = .shared
+                     currentConfiguration: Configuration?
     ) {
         if userDefaults != nil {
             Logger.debug(Strings.configure.using_custom_user_defaults)
@@ -409,7 +368,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let attributionFetcher = AttributionFetcher(attributionFactory: attributionTypeFactory, systemInfo: systemInfo)
         let userDefaults = userDefaults ?? UserDefaults.computeDefault()
         let deviceCache = DeviceCache(systemInfo: systemInfo, userDefaults: userDefaults)
-        let subscriberDimensionsStore = SubscriberDimensionsStore(deviceCache: deviceCache)
 
         let diagnosticsFileHandler: DiagnosticsFileHandlerType? = {
             guard dangerousSettings?.uiPreviewMode != true,
@@ -464,7 +422,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             diagnosticsTracker: diagnosticsTracker,
             apiSourceProvider: apiSourceProvider,
             timeoutManager: requestTimeoutManager,
-            subscriberDimensionsStore: subscriberDimensionsStore
         )
 
         let paymentQueueWrapper: EitherPaymentQueueWrapper = systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
@@ -572,26 +529,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         identityManager.remoteConfigManager = remoteConfigManager
         tokenManager.currentUserProvider = identityManager
 
-        let eventsManager: EventsManagerType?
-        if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *),
-           let featureEventStore = FeatureEventStore.createDefault(
-            persistenceDirectory: applicationSupportDirectory
-           ) {
-            eventsManager = EventsManager(
-                internalAPI: backend.internalAPI,
-                userProvider: identityManager,
-                store: featureEventStore,
-                systemInfo: systemInfo,
-                adEventStore: AdEventStore.createDefault(
-                    persistenceDirectory: applicationSupportDirectory
-                )
-            )
-            Logger.verbose(Strings.paywalls.event_manager_initialized)
-        } else {
-            Logger.verbose(Strings.paywalls.event_manager_not_initialized_not_available)
-            eventsManager = nil
-        }
-
         let attributionPoster = AttributionPoster(deviceCache: deviceCache,
                                                   currentUserProvider: identityManager,
                                                   backend: backend,
@@ -616,32 +553,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                                          groupEligibilityCache: .init())
         )
 
-        let paywallCache: PaywallCacheWarmingType?
-
-        if #available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *) {
-            paywallCache = PaywallCacheWarming(
-                introEligibiltyChecker: trialOrIntroPriceChecker,
-                preferredLocalesProvider: { systemInfo.preferredLocales }
-            )
-        } else {
-            paywallCache = nil
-        }
-
-        let uiConfigProvider = UiConfigProvider(manager: remoteConfigManager)
-        let workflowsConfigProvider = WorkflowsConfigProvider(
-            manager: remoteConfigManager,
-            uiConfigProvider: uiConfigProvider
-        )
-        let checkpointsConfigProvider = CheckpointsConfigProvider(manager: remoteConfigManager)
-        let audiencesConfigProvider = AudiencesConfigProvider(manager: remoteConfigManager)
         let sdkSettingsConfigProvider = SDKSettingsConfigProvider(manager: remoteConfigManager)
-        let subscriberDimensionsConfigProvider = SubscriberDimensionsConfigProvider(manager: remoteConfigManager)
-
-        let workflowManager = WorkflowManager(
-            workflowsConfigProvider: workflowsConfigProvider,
-            paywallCache: paywallCache,
-            operationDispatcher: operationDispatcher
-        )
 
         let offeringsManager = OfferingsManager(deviceCache: deviceCache,
                                                 operationDispatcher: operationDispatcher,
@@ -649,17 +561,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                                 backend: backend,
                                                 offeringsFactory: offeringsFactory,
                                                 productsManager: productsManager,
-                                                diagnosticsTracker: diagnosticsTracker,
-                                                remoteConfigManager: systemInfo.remoteConfigEnabled
-                                                ? remoteConfigManager
-                                                : nil,
-                                                uiConfigProvider: systemInfo.remoteConfigEnabled
-                                                ? uiConfigProvider
-                                                : nil,
-                                                sdkSettingsConfigProvider: sdkSettingsConfigProvider,
-                                                workflowAssetPrewarmer: systemInfo.remoteConfigEnabled
-                                                ? workflowManager
-                                                : nil)
+                                                diagnosticsTracker: diagnosticsTracker)
         let manageSubsHelper = ManageSubscriptionsHelper(systemInfo: systemInfo,
                                                          customerInfoManager: customerInfoManager,
                                                          currentUserProvider: identityManager)
@@ -690,72 +592,8 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: systemInfo)
 
         let notificationCenter: NotificationCenter = .default
-        let checkpointResolver: CheckpointWorkflowResolver
-        let branchResolver: BranchResolver
         if systemInfo.remoteConfigEnabled {
-            remoteConfigManager.addConfigLifecycleObservers([
-                checkpointsConfigProvider,
-                audiencesConfigProvider,
-                sdkSettingsConfigProvider,
-                subscriberDimensionsConfigProvider
-            ])
-            RulesEngine.setLogger(RulesEngineLoggerBridge())
-            let localRulesEvaluator = LocalRulesEvaluator(
-                dimensionProviders: [
-                    DeviceDimensionProvider(systemInfo: systemInfo),
-                    StoreDimensionProvider(),
-                    CustomerInfoDimensionProvider(
-                        currentAppUserIDProvider: { identityManager.currentAppUserID },
-                        customerInfoProvider: { appUserID in
-                            try await withCheckedThrowingContinuation { continuation in
-                                customerInfoManager.customerInfo(
-                                    appUserID: appUserID,
-                                    fetchPolicy: .default,
-                                    trackDiagnostics: false,
-                                    completion: { result in continuation.resume(with: result) }
-                                )
-                            }
-                        }
-                    ),
-                    SubscriberAttributesDimensionProvider(
-                        deviceCache: deviceCache,
-                        currentUserProvider: identityManager
-                    ),
-                    SubscriberDimensionsProvider(
-                        store: subscriberDimensionsStore,
-                        currentUserProvider: identityManager,
-                        configProvider: subscriberDimensionsConfigProvider
-                    )
-                ],
-                currentAppUserIDProvider: { identityManager.currentAppUserID }
-            )
-            checkpointResolver = DefaultCheckpointWorkflowResolver(
-                checkpointsConfigProvider: checkpointsConfigProvider,
-                audiencesConfigProvider: audiencesConfigProvider,
-                localRulesEvaluator: localRulesEvaluator,
-                workflowManager: workflowManager,
-                offeringsProvider: {
-                    try await withCheckedThrowingContinuation { continuation in
-                        offeringsManager.offerings(
-                            appUserID: identityManager.currentAppUserID,
-                            trackDiagnostics: false,
-                            completion: { result in continuation.resume(with: result) }
-                        )
-                    }
-                },
-                trackWorkflowEvent: { event in
-                    if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-                        await eventsManager?.track(featureEvent: event)
-                    }
-                }
-            )
-            branchResolver = DefaultBranchResolver(
-                audiencesConfigProvider: audiencesConfigProvider,
-                localRulesEvaluator: localRulesEvaluator
-            )
-        } else {
-            checkpointResolver = DisabledCheckpointWorkflowResolver()
-            branchResolver = DisabledBranchResolver()
+            remoteConfigManager.addConfigLifecycleObservers([sdkSettingsConfigProvider])
         }
         let purchasesOrchestrator: PurchasesOrchestrator = {
             if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
@@ -816,8 +654,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     diagnosticsSynchronizer: diagnosticsSynchronizer,
                     diagnosticsTracker: diagnosticsTracker,
                     winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
-                    eventsManager: eventsManager,
-                    checkpointResolver: checkpointResolver
                 )
             } else {
                 return .init(
@@ -842,9 +678,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     storeMessagesHelper: storeMessagesHelper,
                     diagnosticsTracker: diagnosticsTracker,
                     winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
-                    eventsManager: eventsManager,
                     storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-                    checkpointResolver: checkpointResolver
                 )
             }
         }()
@@ -877,21 +711,15 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                   systemInfo: systemInfo,
                   offeringsFactory: offeringsFactory,
                   deviceCache: deviceCache,
-                  paywallCache: paywallCache,
                   identityManager: identityManager,
                   tokenManager: tokenManager,
                   subscriberAttributes: subscriberAttributes,
                   operationDispatcher: operationDispatcher,
                   customerInfoManager: customerInfoManager,
-                  eventsManager: eventsManager,
                   productsManager: productsManager,
                   offeringsManager: offeringsManager,
-                  workflowManager: workflowManager,
-                  branchResolver: branchResolver,
                   remoteConfigManager: remoteConfigManager,
-                  checkpointsConfigProvider: checkpointsConfigProvider,
                   sdkSettingsConfigProvider: sdkSettingsConfigProvider,
-                  subscriberDimensionsConfigProvider: subscriberDimensionsConfigProvider,
                   offlineEntitlementsManager: offlineEntitlementsManager,
                   purchasesOrchestrator: purchasesOrchestrator,
                   purchasedProductsFetcher: purchasedProductsFetcher,
@@ -901,8 +729,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                   virtualCurrencyManager: virtualCurrencyManager,
                   healthManager: healthManager,
                   transactionMetadataSyncHelper: transactionMetadataSyncHelper,
-                  currentConfiguration: currentConfiguration,
-                  webBundleEventBus: webBundleEventBus
+                  currentConfiguration: currentConfiguration
         )
 
     }
@@ -920,21 +747,15 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
          systemInfo: SystemInfo,
          offeringsFactory: OfferingsFactory,
          deviceCache: DeviceCache,
-         paywallCache: PaywallCacheWarmingType?,
          identityManager: IdentityManager,
          tokenManager: TokenManager,
          subscriberAttributes: Attribution,
          operationDispatcher: OperationDispatcher,
          customerInfoManager: CustomerInfoManager,
-         eventsManager: EventsManagerType?,
          productsManager: ProductsManagerType,
          offeringsManager: OfferingsManager,
-         workflowManager: WorkflowManager,
-         branchResolver: BranchResolver = DisabledBranchResolver(),
          remoteConfigManager: RemoteConfigManagerType,
-         checkpointsConfigProvider: CheckpointsConfigProviderType,
          sdkSettingsConfigProvider: SDKSettingsConfigProviderType,
-         subscriberDimensionsConfigProvider: SubscriberDimensionsConfigProviderType,
          offlineEntitlementsManager: OfflineEntitlementsManager,
          purchasesOrchestrator: PurchasesOrchestrator,
          purchasedProductsFetcher: PurchasedProductsFetcherType?,
@@ -944,10 +765,8 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
          virtualCurrencyManager: VirtualCurrencyManagerType,
          healthManager: SDKHealthManager,
          transactionMetadataSyncHelper: TransactionMetadataSyncHelper,
-         currentConfiguration: Configuration?,
-         webBundleEventBus: WebBundleEventBus
+         currentConfiguration: Configuration?
     ) {
-        self.webBundleEventBus = webBundleEventBus
 
         self.configuredStoreEnvironment = .init(systemInfo: systemInfo)
 
@@ -981,7 +800,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         self.paymentQueueWrapper = paymentQueueWrapper
         self.offeringsFactory = offeringsFactory
         self.deviceCache = deviceCache
-        self.paywallCache = paywallCache
         self.identityManager = identityManager
         self.tokenManager = tokenManager
         self.userDefaults = userDefaults
@@ -990,18 +808,12 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         self.attribution = subscriberAttributes
         self.operationDispatcher = operationDispatcher
         self.customerInfoManager = customerInfoManager
-        self.eventsManager = eventsManager
         self.productsManager = productsManager
         self.offeringsManager = offeringsManager
-        self.workflowManager = workflowManager
-        self.branchResolver = branchResolver
         self.remoteConfigManager = systemInfo.remoteConfigEnabled
             ? remoteConfigManager
             : NoOpRemoteConfigManager()
-        self.configuredAdRewardsProvider = ConfiguredAdRewardsProvider(manager: self.remoteConfigManager)
-        self.checkpointsConfigProvider = checkpointsConfigProvider
         self.sdkSettingsConfigProvider = sdkSettingsConfigProvider
-        self.subscriberDimensionsConfigProvider = subscriberDimensionsConfigProvider
         self.offlineEntitlementsManager = offlineEntitlementsManager
         self.purchasesOrchestrator = purchasesOrchestrator
         self.purchasedProductsFetcher = purchasedProductsFetcher
@@ -1025,12 +837,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             systemInfo: systemInfo
         )
         self.externalPurchaseManager = externalPurchaseManager
-        self.hostedCheckoutManager = HostedCheckoutManager(
-            externalPurchaseManager: externalPurchaseManager,
-            webBillingAPI: backend.webBilling,
-            currentUserProvider: identityManager,
-            poller: HostedCheckoutPoller.makeDefault(webBillingAPI: backend.webBilling)
-        )
 
         super.init()
         self._authentication.internalDelegate = self
@@ -1192,10 +998,6 @@ public extension Purchases {
         self.offeringsManager.offerings(appUserID: self.appUserID,
                                         fetchPolicy: fetchPolicy,
                                         fetchCurrent: fetchCurrent) { [weak self] result in
-            if #available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *),
-               let offerings = result.value {
-                self?.warmUpCaches(offerings: offerings)
-            }
             completion(result.value, result.error?.asPublicError)
         }
     }
@@ -1206,38 +1008,6 @@ public extension Purchases {
 
     var cachedOfferings: Offerings? {
         return self.offeringsManager.cachedOfferings
-    }
-
-    @_spi(Internal)
-    func workflow(forOfferingIdentifier offeringID: String) async throws -> WorkflowDataResult {
-        return try await self.workflowManager.getWorkflow(forOfferingId: offeringID)
-    }
-
-    /// Bypasses the offering to workflow map, so a test can open one workflow by id.
-    @_spi(Internal)
-    func workflow(forWorkflowIdentifier workflowID: String) async throws -> WorkflowDataResult {
-        return try await self.workflowManager.getWorkflow(workflowId: workflowID)
-    }
-
-    @_spi(Internal)
-    func cachedWorkflow(forOfferingIdentifier offeringID: String) -> WorkflowDataResult? {
-        return self.workflowManager.cachedWorkflow(forOfferingId: offeringID)
-    }
-
-    @_spi(Internal)
-    func resolveBranch(_ branch: WorkflowBranch) async -> WorkflowStepID {
-        return await self.branchResolver.resolve(branch)
-    }
-
-    @_spi(Internal)
-    func resolveCheckpoint(
-        identifier: String,
-        params: CheckpointParams
-    ) async throws -> CheckpointResolution {
-        return try await self.purchasesOrchestrator.resolveCheckpoint(
-            identifier: identifier,
-            params: params
-        )
     }
 
     internal func offerings(fetchPolicy: OfferingsManager.FetchPolicy) async throws -> Offerings {
@@ -1396,10 +1166,6 @@ extension Purchases: InternalAuthenticatorDelegate {
             }
 
         case .logOut:
-            // The web view cache retains the cache on login to support multipage paywalls and workflows,
-            // and clears the cache when the current user "logs out"
-            Task { await self.webBundleEventBus.clearCache() }
-
             // .logOut and .identified are both considered "identity changes"
             self.updateAllCaches(fetchContext: .identityChange, completion: didHandle)
 
@@ -1470,7 +1236,6 @@ extension Purchases {
         }
 
         self.identityManager.switchUser(to: newAppUserID)
-        Task { await self.webBundleEventBus.clearCache() }
 
         self.systemInfo.isApplicationBackgrounded { isBackgrounded in
             self.updateOfferingsCache(isAppBackgrounded: isBackgrounded)
@@ -1926,118 +1691,7 @@ public extension Purchases {
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
 public extension Purchases {
 
-    /// Used by `RevenueCatUI` to keep track of ``PaywallEvent``s.
-    @_spi(Internal)
-    func track(paywallEvent: PaywallEvent) async {
-        await self.eventsManager?.track(featureEvent: paywallEvent)
-    }
-
-    /// Used by `RevenueCatUI` to keep track of ``WorkflowEvent``s.
-    @_spi(Internal)
-    func track(workflowEvent: WorkflowEvent) async {
-        await self.eventsManager?.track(featureEvent: workflowEvent)
-    }
-
-    /// Used by `RevenueCatUI` to keep track of ``CustomerCenterEvent``s.
-    @_spi(Internal) func track(customerCenterEvent: any CustomerCenterEventType) {
-        operationDispatcher.dispatchOnWorkerThread {
-            // If we make CustomerCenterEventType implement FeatureEvent, we have to make FeatureEvent public
-            guard let event = customerCenterEvent as? FeatureEvent else { return }
-            await self.eventsManager?.track(featureEvent: event)
-        }
-    }
-
-    /// Used by `RevenueCatUI` to download Customer Center data
-    @_spi(Internal) func loadCustomerCenter() async throws -> CustomerCenterConfigData {
-        let response = try await Async.call { completion in
-            self.backend.customerCenterConfig.getCustomerCenterConfig(appUserID: self.appUserID,
-                                                                      isAppBackgrounded: false) { result in
-                completion(result.mapError(\.asPublicError))
-            }
-        }
-
-        return CustomerCenterConfigData(from: response)
-    }
-
-    /// Used by `RevenueCatUI` to start a checkout the customer completes without leaving the app.
-    ///
-    /// Only to be called when the customer has deliberately asked to buy: it shows Apple's disclosure notice
-    /// and mints an external purchase token, which Apple expects a report for.
-    ///
-    /// - Parameter previousSession: A session given before that has not been settled, even if it was created for
-    /// someone other than whoever is logged in now. The backend decides whether the customer carries on with it,
-    /// so that they cannot pay for it twice. `nil` when there is none: no session was given yet, or the last one
-    /// was settled.
-    @_spi(Internal) func startHostedCheckout(
-        package: Package,
-        paywallEvent: PaywallEvent?,
-        previousSession: HostedCheckoutSession?
-    ) async -> HostedCheckoutStartResult {
-        return await self.hostedCheckoutManager.startCheckout(package: package,
-                                                              paywall: paywallEvent?.data,
-                                                              previousSession: previousSession)
-    }
-
-    /// Used by `RevenueCatUI` to determine the final outcome of a checkout the customer completed in the app,
-    /// before settling the paywall on it.
-    ///
-    /// When the backend says the customer owns the product, having just bought it or not, fetches the customer's
-    /// `CustomerInfo` and returns it, so the paywall reports the purchase with it, and callers that read it next
-    /// find the entitlement instead of a cached state from before. A fetch that fails returns no `CustomerInfo`,
-    /// and clears that cached state, so the next read fetches instead of serving it. Both are for the customer the
-    /// session was created for, even if another one has logged in since.
-    ///
-    /// Paywalls, the only caller, do not run with custom entitlement computation. This still compiles in that
-    /// mode, but without the `CustomerInfo` refresh, which the mode does not offer, so it never returns one.
-    @_spi(Internal) func pollHostedCheckout(
-        sessionID: HostedCheckoutSessionID
-    ) async -> (result: HostedCheckoutPollResult, customerInfo: CustomerInfo?) {
-        let operationSessionID = sessionID.operationSessionID
-        let appUserID = sessionID.appUserID
-        let result = await self.hostedCheckoutManager.pollCheckout(operationSessionID: operationSessionID,
-                                                                   appUserID: appUserID)
-
-        #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-        switch result {
-        case .succeeded, .alreadyPurchased:
-            Logger.verbose(Strings.hostedCheckout.poll_fetching_customer_info(operationSessionID))
-
-            let customerInfo = await self.fetchCustomerInfoRetryingTransientErrors(appUserID: appUserID)
-            if customerInfo == nil {
-                Logger.warn(Strings.hostedCheckout.poll_customer_info_refresh_failed(operationSessionID))
-                self.customerInfoManager.clearCustomerInfoCache(forAppUserID: appUserID)
-            }
-
-            return (result, customerInfo)
-        case .failed, .undetermined:
-            return (result, nil)
-        }
-        #else
-        return (result, nil)
-        #endif
-    }
-
-    /// Used by `RevenueCatUI` to create a support ticket
-    @_spi(Internal) func createTicket(customerEmail: String, ticketDescription: String) async throws -> Bool {
-        let response = try await Async.call { completion in
-            self.backend.customerCenterConfig.postCreateTicket(appUserID: self.appUserID,
-                                                               customerEmail: customerEmail,
-                                                               ticketDescription: ticketDescription) { result in
-                completion(result.mapError(\.asPublicError))
-            }
-        }
-
-        return response.sent
-    }
-
 #if !os(tvOS)
-
-    /// Used by `RevenueCatUI` to notify `RevenueCat` when a font in a paywall fails to load.
-    @_spi(Internal) func failedToLoadFontWithConfig(_ fontConfig: UIConfig.FontsConfig) {
-        self.operationDispatcher.dispatchOnWorkerThread {
-            await self.paywallCache?.triggerFontDownloadIfNeeded(fontsConfig: fontConfig)
-        }
-    }
 
 #endif
 
@@ -2059,276 +1713,6 @@ public extension Purchases {
     /// work to do.
     @_spi(Internal) var useExternalPurchaseCustomLinks: Bool {
         return self.systemInfo.useExternalPurchaseCustomLinks
-    }
-
-    /// Used by `RevenueCatUI` to download and cache paywall images.
-    @available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *)
-    static let paywallImageDownloadSession: URLSession = PaywallCacheWarming.downloadSession
-
-}
-
-// MARK: - Reward Configuration
-
-extension Purchases {
-
-    /// Returns the rewards configured for a rewarded ad unit, loading remote configuration when needed.
-    ///
-    /// This returns immediately when configuration is already cached. Otherwise, it joins any remote-config refresh
-    /// already in progress or starts one when cached configuration is missing or stale. Returns `nil` when
-    /// configuration is still unavailable after that work finishes. Returns
-    /// ``ConfiguredAdRewards/noConfiguredReward`` when configuration is available but no rewards are configured for
-    /// the ad unit.
-    ///
-    /// - Parameter adUnitId: The ad network's rewarded ad unit identifier.
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    public func adRewards(
-        forAdUnitId adUnitId: String
-    ) async -> ConfiguredAdRewards? {
-        return await self.configuredAdRewardsProvider.rewards(forAdUnitId: adUnitId)
-    }
-
-}
-
-// MARK: - Reward Verification
-
-extension Purchases {
-
-    /// Generates a reward verification token for a loaded rewarded ad.
-    ///
-    /// Call after the ad has loaded. Pass `customData` and `appUserID` to your ad network's
-    /// server-side verification options, then stash `clientTransactionID` for use with
-    /// ``pollRewardVerification(clientTransactionID:trackingMetadata:)`` when the reward callback fires.
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    public func generateRewardVerificationToken(
-        impressionId: String
-    ) -> RewardVerificationToken {
-        let clientTransactionID = UUID().uuidString
-        let payload: [String: String] = [
-            "api_key": self.apiKey,
-            "client_transaction_id": clientTransactionID,
-            "impression_id": impressionId
-        ]
-        let customData: String
-        do {
-            let data = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-            customData = String(data: data, encoding: .utf8) ?? "{}"
-        } catch {
-            let message = AdsStrings.reward_verification_token_encoding_failed(error: error)
-            Logger.error(message)
-            assertionFailure(message.description)
-            customData = "{}"
-        }
-        return RewardVerificationToken(
-            customData: customData,
-            clientTransactionID: clientTransactionID,
-            appUserID: self.appUserID
-        )
-    }
-
-    /// Polls the backend until reward verification completes or the attempt budget is exhausted.
-    ///
-    /// Call when your ad network's reward callback fires, passing the `clientTransactionID` returned by
-    /// ``generateRewardVerificationToken(impressionId:)``. Pass `trackingMetadata` to have the SDK
-    /// automatically track the reward events as verification progresses
-    ///
-    /// Updates local reward state from the verification response before returning verified rewards.
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    public func pollRewardVerification(
-        clientTransactionID: String,
-        trackingMetadata: RewardedAdTrackingMetadata? = nil
-    ) async -> RewardVerificationResult {
-        await self.pollRewardVerification(
-            clientTransactionID: clientTransactionID,
-            trackingMetadata: trackingMetadata,
-            captureMethod: .manual,
-            poller: RewardVerification.Poller.makeDefault(adUnitID: trackingMetadata?.adUnitId)
-        )
-    }
-
-    /// Adapter entry point: identical to the public overload, but lets an official RevenueCat
-    /// ad-network adapter stamp `captureMethod: .iosAdMobAdapter` on the tracked events instead of `.manual`.
-    @_spi(Internal) public func pollRewardVerification(
-        clientTransactionID: String,
-        trackingMetadata: RewardedAdTrackingMetadata?,
-        captureMethod: AdEventCaptureMethod
-    ) async -> RewardVerificationResult {
-        await self.pollRewardVerification(
-            clientTransactionID: clientTransactionID,
-            trackingMetadata: trackingMetadata,
-            captureMethod: captureMethod,
-            poller: RewardVerification.Poller.makeDefault(adUnitID: trackingMetadata?.adUnitId)
-        )
-    }
-
-    internal func pollRewardVerification(
-        clientTransactionID: String,
-        trackingMetadata: RewardedAdTrackingMetadata? = nil,
-        captureMethod: AdEventCaptureMethod = .manual,
-        poller: RewardVerification.Poller
-    ) async -> RewardVerificationResult {
-        self.trackRewardEarnedUnverified(
-            trackingMetadata: trackingMetadata,
-            captureMethod: captureMethod
-        )
-
-        // Captured once so the poll requests and the cached `CustomerInfo` always refer to the same
-        // user, even if `logIn` lands mid-poll.
-        let appUserID = self.appUserID
-        let outcome = await poller.run(clientTransactionID: clientTransactionID, appUserID: appUserID)
-        self.trackRewardOutcome(
-            outcome,
-            trackingMetadata: trackingMetadata,
-            captureMethod: captureMethod
-        )
-
-        let result = self.rewardVerificationResult(
-            for: outcome,
-            clientTransactionID: clientTransactionID,
-            appUserID: appUserID
-        )
-        Logger.info(AdsStrings.reward_verification_completed(
-            result: result,
-            transactionID: clientTransactionID
-        ))
-        return result
-    }
-
-    /// Tracks the "earned, not yet verified" moment.
-    private func trackRewardEarnedUnverified(
-        trackingMetadata: RewardedAdTrackingMetadata?,
-        captureMethod: AdEventCaptureMethod
-    ) {
-        guard let trackingMetadata,
-              #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) else { return }
-        let data = AdRewardEarnedUnverified(
-            networkName: trackingMetadata.networkName,
-            mediatorName: trackingMetadata.mediatorName,
-            adFormat: trackingMetadata.adFormat,
-            placement: trackingMetadata.placement,
-            adUnitId: trackingMetadata.adUnitId,
-            impressionId: trackingMetadata.impressionId,
-            rewardVerificationEnabled: true
-        )
-        self.adTracker.trackAdRewardEarnedUnverified(data, captureMethod: captureMethod)
-    }
-
-    /// Tracks the terminal verification outcome: one verified/failed-to-verify event, plus one granted
-    /// event per non-empty reward.
-    private func trackRewardOutcome(
-        _ outcome: RewardVerification.Outcome,
-        trackingMetadata: RewardedAdTrackingMetadata?,
-        captureMethod: AdEventCaptureMethod
-    ) {
-        guard let trackingMetadata,
-              #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) else { return }
-
-        switch outcome {
-        case let .verified(reward, moreRewards, _):
-            let verified = AdRewardVerified(
-                networkName: trackingMetadata.networkName,
-                mediatorName: trackingMetadata.mediatorName,
-                adFormat: trackingMetadata.adFormat,
-                placement: trackingMetadata.placement,
-                adUnitId: trackingMetadata.adUnitId,
-                impressionId: trackingMetadata.impressionId
-            )
-            self.adTracker.trackAdRewardVerified(verified, captureMethod: captureMethod)
-
-            for grant in ([reward] + moreRewards) where grant != .noReward {
-                let granted = AdRewardGranted(
-                    networkName: trackingMetadata.networkName,
-                    mediatorName: trackingMetadata.mediatorName,
-                    adFormat: trackingMetadata.adFormat,
-                    placement: trackingMetadata.placement,
-                    adUnitId: trackingMetadata.adUnitId,
-                    impressionId: trackingMetadata.impressionId,
-                    reward: grant
-                )
-                self.adTracker.trackAdRewardGranted(granted, captureMethod: captureMethod)
-            }
-        case let .failed(reason):
-            let failed = AdRewardFailedToVerify(
-                networkName: trackingMetadata.networkName,
-                mediatorName: trackingMetadata.mediatorName,
-                adFormat: trackingMetadata.adFormat,
-                placement: trackingMetadata.placement,
-                adUnitId: trackingMetadata.adUnitId,
-                impressionId: trackingMetadata.impressionId,
-                failureReason: reason.trackingFailureReason
-            )
-            self.adTracker.trackAdRewardFailedToVerify(failed, captureMethod: captureMethod)
-        }
-    }
-
-    /// Applies local side effects before building the result delivered to the caller.
-    private func rewardVerificationResult(
-        for outcome: RewardVerification.Outcome,
-        clientTransactionID: String,
-        appUserID: String
-    ) -> RewardVerificationResult {
-        #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-        if case let .verified(reward, moreRewards, customerInfo) = outcome {
-            let rewards = [reward] + moreRewards
-            if rewards.contains(where: { $0.virtualCurrency != nil }) {
-                Logger.debug(AdsStrings.reward_verification_virtual_currency_invalidating_cache(
-                    transactionID: clientTransactionID
-                ))
-                self.invalidateVirtualCurrenciesCache()
-            }
-            if rewards.contains(where: { $0.entitlement != nil }) {
-                if let customerInfo {
-                    Logger.debug(AdsStrings.reward_verification_entitlement_caching_customer_info(
-                        transactionID: clientTransactionID
-                    ))
-                    self.customerInfoManager.cache(customerInfo: customerInfo, appUserID: appUserID)
-                }
-            }
-        }
-        #endif
-        switch outcome {
-        case let .verified(reward, moreRewards, _):
-            return .verified(reward, moreRewards: moreRewards)
-        case .failed:
-            return .failed
-        }
-    }
-
-}
-
-// MARK: - Reward Verification
-
-extension Purchases {
-
-    /// Fetches reward-verification status preserving the structured ``BackendError`` so the poller
-    /// can reuse the SDK's retry classification (``BackendError/isTransient``).
-    ///
-    /// Cancelling the calling `Task` does not cancel the in-flight HTTP request.
-    ///
-    /// - Throws: `BackendError`
-    internal func fetchRewardVerificationStatus(
-        clientTransactionID: String,
-        adUnitID: String?,
-        appUserID: String
-    ) async throws -> RewardVerificationPollStatus {
-        let response = try await Async.call { completion in
-            self.backend.adsAPI.getRewardVerificationStatus(
-                appUserID: appUserID,
-                clientTransactionID: clientTransactionID,
-                adUnitID: adUnitID,
-                completion: completion
-            )
-        }
-
-        switch response.status {
-        case let .verified(reward, moreRewards):
-            return .verified(reward: reward, moreRewards: moreRewards, customerInfo: response.customerInfo)
-        case .pending:
-            return .pending
-        case let .failed(failure):
-            return .failed(reason: failure.reason, message: failure.message)
-        case .unknown:
-            return .unknown
-        }
     }
 
 }
@@ -2896,69 +2280,6 @@ func resolvedDiagnosticsCollectionDecision(
 
 extension Purchases {
 
-    /// Caches the `PresentedOfferingContext` and an optional `PaywallEvent` for a product.
-    /// Used by `RevenueCatUI` for StoreView integration and when `purchasesAreCompletedBy` is `.myApp`
-    /// so that `Transaction.updates` can attribute the purchase to the paywall/offering.
-    @_spi(Internal) public func cachePurchaseData(
-        presentedOfferingContext: PresentedOfferingContext,
-        paywallEvent: PaywallEvent?,
-        productIdentifier: String
-    ) {
-        self.purchasesOrchestrator.cachePurchaseData(
-            presentedOfferingContext: presentedOfferingContext,
-            paywallEvent: paywallEvent,
-            productIdentifier: productIdentifier
-        )
-    }
-
-    /// Clears cached purchase data for a product.
-    /// Used by `RevenueCatUI` when `purchasesAreCompletedBy` is `.myApp`
-    /// and the purchase is cancelled or fails.
-    @_spi(Internal) public func clearCachedPurchaseData(productIdentifier: String) {
-        self.purchasesOrchestrator.clearCachedPurchaseData(productIdentifier: productIdentifier)
-    }
-
-    /// Purchases a package, optionally with a promotional offer and/or paywall event.
-    /// The paywall event is passed through the purchase call tree so the SK2 path
-    /// can attribute the purchase deterministically.
-    @_spi(Internal) public func purchase(
-        package: Package,
-        promotionalOffer: PromotionalOffer?,
-        paywallEvent: PaywallEvent?
-    ) async throws -> PurchaseResultData {
-        return try await self.purchase(
-            package: package,
-            promotionalOffer: promotionalOffer,
-            paywallEvent: paywallEvent,
-            presentationContext: nil
-        )
-    }
-
-    /// Purchases a package while anchoring purchase-related UI to a platform presentation context.
-    @_spi(Internal) public func purchase(
-        package: Package,
-        promotionalOffer: PromotionalOffer?,
-        paywallEvent: PaywallEvent?,
-        presentationContext: PresentationContext?
-    ) async throws -> PurchaseResultData {
-        return try await withUnsafeThrowingContinuation { continuation in
-            self.purchasesOrchestrator.purchase(
-                product: package.storeProduct,
-                package: package,
-                promotionalOffer: promotionalOffer?.signedData,
-                presentationContext: presentationContext,
-                metadata: nil,
-                paywallEvent: paywallEvent,
-                trackDiagnostics: true
-            ) { transaction, customerInfo, error, userCancelled in
-                continuation.resume(
-                    with: Result(customerInfo, error)
-                        .map { PurchaseResultData(transaction, $0, userCancelled) }
-                )
-            }
-        }
-    }
-
     /// Exposed so adapter modules (e.g., RevenueCatAdMob) can read the configured key.
     @_spi(Internal) public var apiKey: String {
         return self.systemInfo.apiKey
@@ -3030,65 +2351,6 @@ extension Purchases: InternalPurchasesType {
 /// Necessary because `ErrorUtils` inside of `Purchases` finds the obsoleted type.
 internal typealias NewErrorUtils = ErrorUtils
 
-// MARK: - Custom Paywall Impressions
-
-extension Purchases {
-
-    /// Tracks an impression for a custom paywall.
-    ///
-    /// Call this method when your custom (non-RevenueCat) paywall is displayed to a user.
-    /// This enables RevenueCat to track paywall impressions for analytics.
-    ///
-    /// - Important: Each call creates a separate impression event. Call this once per paywall presentation,
-    ///   not in SwiftUI's `onAppear` or similar callbacks that may fire multiple times for the same display.
-    ///
-    /// - Parameter params: Parameters for the custom paywall impression.
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    @objc public func trackCustomPaywallImpression(_ params: CustomPaywallImpressionParams) {
-        let cachedOfferings = self.offeringsManager.cachedOfferings
-        let resolvedOfferingId: String?
-        let resolvedPresentedOfferingContext: PresentedOfferingContext?
-
-        if let presentedOfferingContext = params.presentedOfferingContext {
-            resolvedOfferingId = params.offeringId
-            resolvedPresentedOfferingContext = presentedOfferingContext
-        } else if let offeringId = params.offeringId {
-            let resolvedOffering = cachedOfferings?[offeringId]
-            resolvedOfferingId = offeringId
-            resolvedPresentedOfferingContext = resolvedOffering?.presentedOfferingContext
-        } else {
-            let resolvedOffering = cachedOfferings?.current
-            resolvedOfferingId = resolvedOffering?.identifier
-            resolvedPresentedOfferingContext = resolvedOffering?.presentedOfferingContext
-        }
-
-        Task {
-            let event = CustomPaywallEvent.impression(
-                .init(),
-                .init(
-                    paywallId: params.paywallId,
-                    offeringId: resolvedOfferingId,
-                    presentedOfferingContext: resolvedPresentedOfferingContext
-                )
-            )
-            await self.eventsManager?.track(featureEvent: event)
-        }
-    }
-
-    /// Tracks an impression for a custom paywall with no additional parameters.
-    ///
-    /// Call this method when your custom (non-RevenueCat) paywall is displayed to a user.
-    /// This enables RevenueCat to track paywall impressions for analytics.
-    ///
-    /// - Important: Each call creates a separate impression event. Call this once per paywall presentation,
-    ///   not in SwiftUI's `onAppear` or similar callbacks that may fire multiple times for the same display.
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    @objc public func trackCustomPaywallImpression() {
-        trackCustomPaywallImpression(CustomPaywallImpressionParams())
-    }
-
-}
-
 internal extension Purchases {
 
     var isStoreKit1Configured: Bool {
@@ -3100,18 +2362,6 @@ internal extension Purchases {
     }
 
     #if DEBUG
-
-    func workflowIds() async -> [String] {
-        return await self.workflowManager.workflowIds()
-    }
-
-    func workflowId(forOfferingIdentifier offeringID: String) async -> String? {
-        return await self.workflowManager.workflowId(forOfferingId: offeringID)
-    }
-
-    func checkpointIds() async -> [String] {
-        return await self.checkpointsConfigProvider.checkpointIds()
-    }
 
     /// - Returns: the parsed `AppleReceipt`
     ///
@@ -3152,8 +2402,6 @@ internal extension Purchases {
 internal extension Purchases {
 
     /// Tests can observe queued warmups without retaining Purchases or changing their scheduling.
-    static let eligibilityCacheWarmupStarted: Atomic<(@Sendable () -> (@Sendable () -> Void))?> = .init(nil)
-    static let eligibilityCacheWarmupTaskCreated: Atomic<(@Sendable (Task<Void, Never>) -> Void)?> = .init(nil)
 
     var networkTimeout: TimeInterval {
         return self.backend.networkTimeout
@@ -3197,11 +2445,6 @@ internal extension Purchases {
         self.offeringsManager.invalidateCachedOfferings(appUserID: self.appUserID)
     }
 
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    func flushPaywallEvents(count: Int) async throws -> Int {
-        return try await self.eventsManager?.flushFeatureEvents(batchSize: count) ?? 0
-    }
-
 }
 
 #endif
@@ -3230,13 +2473,6 @@ private extension Purchases {
         if old != nil {
             self.trialOrIntroPriceEligibilityChecker.clearCache()
             self.purchasedProductsFetcher?.clearCache()
-
-            if #available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *),
-               let cache = self.paywallCache {
-                self.operationDispatcher.dispatchOnWorkerThread {
-                    await cache.clearEligibilityCache()
-                }
-            }
         }
 
         self.delegate?.purchases?(self, receivedUpdated: new)
@@ -3281,8 +2517,6 @@ private extension Purchases {
         }
         #endif
 
-        self.purchasesOrchestrator.postEventsIfNeeded(delayed: true)
-
         #endif
     }
 
@@ -3292,10 +2526,6 @@ private extension Purchases {
 
     @objc func applicationWillResignActive() {
         self.dispatchSyncSubscriberAttributesIfCustomerInfoAvailable()
-
-        #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-        self.purchasesOrchestrator.postEventsIfNeeded()
-        #endif
     }
 
     func subscribeToAppStateNotifications() {
@@ -3477,41 +2707,9 @@ private extension Purchases {
     private func updateOfferingsCache(isAppBackgrounded: Bool) {
         self.offeringsManager.updateOfferingsCache(
             appUserID: self.appUserID,
-            isAppBackgrounded: isAppBackgrounded
-        ) { [weak self] offeringsResultData in
-            if #available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *),
-               let offerings = offeringsResultData.value?.offerings {
-                self?.warmUpCaches(offerings: offerings)
-            }
-        }
-    }
-
-    @available(iOS 15.0, macOS 12.0, watchOS 8.0, tvOS 15.0, *)
-    private func warmUpCaches(offerings: Offerings) {
-        guard let cache = self.paywallCache else {
-            return
-        }
-        #if DEBUG
-        let warmupFinished = Self.eligibilityCacheWarmupStarted.value?()
-        #endif
-        let priority = self.currentConfiguration?.introEligibilityWarmupPriority ?? .background
-        let warmupTask = self.operationDispatcher.dispatchOnWorkerThread(priority: priority) {
-            #if DEBUG
-            defer { warmupFinished?() }
-            #endif
-            await cache.warmUpEligibilityCache(offerings: offerings)
-        }
-        #if DEBUG
-        Self.eligibilityCacheWarmupTaskCreated.value?(warmupTask)
-        #else
-        _ = warmupTask
-        #endif
-        self.operationDispatcher.dispatchOnWorkerThread {
-            await cache.warmUpPaywallAssetsCache(offerings: offerings)
-        }
-        self.operationDispatcher.dispatchOnWorkerThread {
-            await cache.warmUpPaywallFontsCache(offerings: offerings)
-        }
+            isAppBackgrounded: isAppBackgrounded,
+            completion: nil
+        )
     }
 
 }

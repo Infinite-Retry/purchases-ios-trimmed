@@ -27,16 +27,13 @@ final class CustomerAPI {
     private let isPurchaseAllowedByRestoreBehaviorCallbacksCache:
     CallbackCache<IsPurchaseAllowedByRestoreBehaviorCallback>
     private let attributionFetcher: AttributionFetcher
-    private let subscriberDimensionsStore: SubscriberDimensionsStoreType
 
     init(
         backendConfig: BackendConfiguration,
-        attributionFetcher: AttributionFetcher,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType
+        attributionFetcher: AttributionFetcher
     ) {
         self.backendConfig = backendConfig
         self.attributionFetcher = attributionFetcher
-        self.subscriberDimensionsStore = subscriberDimensionsStore
         self.customerInfoCallbackCache = CallbackCache<CustomerInfoCallback>()
         self.isPurchaseAllowedByRestoreBehaviorCallbacksCache =
         CallbackCache<IsPurchaseAllowedByRestoreBehaviorCallback>()
@@ -179,8 +176,7 @@ final class CustomerAPI {
             configuration: config,
             postData: postData,
             customerInfoCallbackCache: self.customerInfoCallbackCache,
-            offlineCustomerInfoCreator: offlineCustomerInfoCreator,
-            subscriberDimensionsStore: self.subscriberDimensionsStore
+            offlineCustomerInfoCreator: offlineCustomerInfoCreator
         )
 
         let callbackObject = CustomerInfoCallback(cacheKey: factory.cacheKey,

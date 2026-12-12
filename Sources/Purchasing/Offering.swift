@@ -29,27 +29,6 @@ import Foundation
  */
 @objc(RCOffering) public final class Offering: NSObject {
 
-    /// Initialize a ``PaywallComponents``
-    public struct PaywallComponents {
-
-        /**
-         Paywall components configuration defined in RevenueCat dashboard.
-         */
-        @_spi(Internal) public let uiConfig: UIConfig
-
-        /**
-         Paywall components configuration defined in RevenueCat dashboard.
-         */
-        @_spi(Internal) public let data: PaywallComponentsData
-
-        /// Initialize a ``PaywallComponents``.
-        @_spi(Internal) public init(uiConfig: UIConfig, data: PaywallComponentsData) {
-            self.uiConfig = uiConfig
-            self.data = data
-        }
-
-    }
-
     /**
      Unique identifier defined in RevenueCat dashboard.
      */
@@ -66,39 +45,6 @@ import Foundation
      Offering metadata defined in RevenueCat dashboard.
      */
     @objc public var metadata: [String: Any] { self._metadata.data }
-
-    /**
-     Paywall configuration defined in RevenueCat dashboard.
-
-     Use ``hasPaywall`` to check if the offering has a paywall.
-     */
-    public let paywall: PaywallData?
-
-    /**
-     Paywall components configuration defined in RevenueCat dashboard.
-
-     Use ``hasPaywall`` to check if the offering has a paywall.
-     */
-    @available(*, deprecated, message: "Use hasPaywall to check whether the Offering has a paywall.")
-    public var paywallComponents: PaywallComponents? { self.internalPaywallComponents }
-
-    /**
-     Paywall components configuration defined in RevenueCat dashboard, used internally by the SDK.
-     */
-    @_spi(Internal) public let internalPaywallComponents: PaywallComponents?
-
-    /**
-    Whether the offering contains a paywall.
-     */
-    public var hasPaywall: Bool {
-        return paywall != nil || internalPaywallComponents != nil || hasPaywallComponents
-    }
-
-    /**
-     Whether the backend served paywall components for this offering, tracked independently
-     of whether the components payload is retained in memory.
-     */
-    let hasPaywallComponents: Bool
 
     /**
      Array of ``Package`` objects available for purchase.
@@ -158,7 +104,6 @@ import Foundation
             twoMonth=\(valueOrEmpty(self.twoMonth))
             monthly=\(valueOrEmpty(self.monthly))
             weekly=\(valueOrEmpty(self.weekly))
-            paywall=\(self.paywall.map { "\($0)" } ?? "nil")
         }>
         """
     }
@@ -188,62 +133,10 @@ import Foundation
 
     /// Initialize an ``Offering`` given a list of ``Package``s.
     @objc
-    public convenience init(
+    public init(
         identifier: String,
         serverDescription: String,
         metadata: [String: Any] = [:],
-        availablePackages: [Package],
-        webCheckoutUrl: URL?
-    ) {
-        self.init(
-            identifier: identifier,
-            serverDescription: serverDescription,
-            metadata: metadata,
-            paywall: nil,
-            paywallComponents: nil,
-            availablePackages: availablePackages,
-            webCheckoutUrl: webCheckoutUrl
-        )
-    }
-
-    /// Initialize an ``Offering`` given a list of ``Package``s.
-    public convenience init(
-        identifier: String,
-        serverDescription: String,
-        metadata: [String: Any] = [:],
-        paywall: PaywallData?,
-        availablePackages: [Package],
-        webCheckoutUrl: URL?
-    ) {
-        self.init(identifier: identifier, serverDescription: serverDescription, metadata: metadata,
-                  paywall: paywall, paywallComponents: nil, hasPaywallComponents: false,
-                  availablePackages: availablePackages, webCheckoutUrl: webCheckoutUrl)
-    }
-
-    /// Initialize an ``Offering`` given a list of ``Package``s, including paywall components.
-    public convenience init(
-        identifier: String,
-        serverDescription: String,
-        metadata: [String: Any] = [:],
-        paywall: PaywallData? = nil,
-        paywallComponents: PaywallComponents?,
-        availablePackages: [Package],
-        webCheckoutUrl: URL?
-    ) {
-        self.init(identifier: identifier, serverDescription: serverDescription, metadata: metadata,
-                  paywall: paywall, paywallComponents: paywallComponents,
-                  hasPaywallComponents: paywallComponents != nil,
-                  availablePackages: availablePackages,
-                  webCheckoutUrl: webCheckoutUrl)
-    }
-
-    init(
-        identifier: String,
-        serverDescription: String,
-        metadata: [String: Any] = [:],
-        paywall: PaywallData? = nil,
-        paywallComponents: PaywallComponents? = nil,
-        hasPaywallComponents: Bool = false,
         availablePackages: [Package],
         webCheckoutUrl: URL?
     ) {
@@ -251,9 +144,6 @@ import Foundation
         self.serverDescription = serverDescription
         self.availablePackages = availablePackages
         self._metadata = Metadata(data: metadata)
-        self.paywall = paywall
-        self.internalPaywallComponents = paywallComponents
-        self.hasPaywallComponents = hasPaywallComponents || paywallComponents != nil
         self.webCheckoutUrl = webCheckoutUrl
 
         var foundPackages: [PackageType: Package] = [:]
@@ -328,28 +218,9 @@ public extension Offering {
         }
     }
 
-    /// Copies the Offering, replacing `paywallComponents` with the provided value.
-    func withPaywallComponents(_ paywallComponents: PaywallComponents) -> Self {
-        return Self(
-            identifier: identifier,
-            serverDescription: serverDescription,
-            metadata: metadata,
-            paywall: paywall,
-            paywallComponents: paywallComponents,
-            hasPaywallComponents: true,
-            availablePackages: availablePackages,
-            webCheckoutUrl: webCheckoutUrl
-        )
-    }
 }
 
 extension Offering {
-
-    func withPresentedWorkflowContext(workflowId: String, stepId: String, blobRef: String?) -> Self {
-        return self.mapPresentedOfferingContext {
-            $0.withWorkflowContext(workflowId: workflowId, stepId: stepId, blobRef: blobRef)
-        }
-    }
 
     private func mapPresentedOfferingContext(
         _ transform: (PresentedOfferingContext) -> PresentedOfferingContext
@@ -358,9 +229,6 @@ extension Offering {
             identifier: self.identifier,
             serverDescription: self.serverDescription,
             metadata: self.metadata,
-            paywall: self.paywall,
-            paywallComponents: self.internalPaywallComponents,
-            hasPaywallComponents: self.hasPaywallComponents,
             availablePackages: self.availablePackages.map {
                 $0.withPresentedOfferingContext(transform($0.presentedOfferingContext))
             },
@@ -421,8 +289,6 @@ extension Offering: Identifiable {
     public var id: String { return self.identifier }
 
 }
-
-extension Offering.PaywallComponents: Sendable {}
 
 extension Offering: Sendable {}
 

@@ -21,14 +21,12 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
     private let configuration: AppUserConfiguration
     private let customerInfoResponseHandler: CustomerInfoResponseHandler
     private let customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>
-    private let subscriberDimensionsStore: SubscriberDimensionsStoreType
 
     static func createFactory(
         configuration: UserSpecificConfiguration,
         postData: PostData,
         customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>,
-        offlineCustomerInfoCreator: OfflineCustomerInfoCreator?,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType
+        offlineCustomerInfoCreator: OfflineCustomerInfoCreator?
     ) -> CacheableNetworkOperationFactory<PostReceiptDataOperation> {
         return Self.createFactory(
             configuration: configuration,
@@ -38,8 +36,7 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
                 userID: configuration.appUserID,
                 failIfInvalidSubscriptionKeyDetectedInDebug: true
             ),
-            customerInfoCallbackCache: customerInfoCallbackCache,
-            subscriberDimensionsStore: subscriberDimensionsStore
+            customerInfoCallbackCache: customerInfoCallbackCache
         )
     }
 
@@ -47,8 +44,7 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
         configuration: UserSpecificConfiguration,
         postData: PostData,
         customerInfoResponseHandler: CustomerInfoResponseHandler,
-        customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType
+        customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>
     ) -> CacheableNetworkOperationFactory<PostReceiptDataOperation> {
         /// Cache key comprises of the following:
         /// - `appUserID`
@@ -79,7 +75,6 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
                         postData: postData,
                         customerInfoResponseHandler: customerInfoResponseHandler,
                         customerInfoCallbackCache: customerInfoCallbackCache,
-                        subscriberDimensionsStore: subscriberDimensionsStore,
                         cacheKey: cacheKey
                     )
             },
@@ -92,14 +87,12 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
         postData: PostData,
         customerInfoResponseHandler: CustomerInfoResponseHandler,
         customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>,
-        subscriberDimensionsStore: SubscriberDimensionsStoreType,
         cacheKey: String
     ) {
         self.customerInfoResponseHandler = customerInfoResponseHandler
         self.customerInfoCallbackCache = customerInfoCallbackCache
         self.postData = postData
         self.configuration = configuration
-        self.subscriberDimensionsStore = subscriberDimensionsStore
 
         super.init(configuration: configuration, cacheKey: cacheKey)
     }
@@ -118,12 +111,6 @@ final class PostReceiptDataOperation: CacheableNetworkOperation {
         self.httpClient.perform(
             request
         ) { (response: VerifiedHTTPResponse<CustomerInfoResponseHandler.Response>.Result) in
-            if case let .success(response) = response {
-                self.subscriberDimensionsStore.store(
-                    response.body.customerInfo,
-                    appUserID: self.configuration.appUserID
-                )
-            }
             self.customerInfoResponseHandler.handle(customerInfoResponse: response) { result in
                 self.customerInfoCallbackCache.performOnAllItemsAndRemoveFromCache(
                     withCacheable: self
@@ -157,7 +144,6 @@ extension PostReceiptDataOperation {
         let presentedCheckpointIdentifier: String?
         let presentedTraceID: String?
         let appliedTargetingRule: AppliedTargetingRule?
-        let paywall: Paywall?
 
         /// The value of observer mode at the time of the request.
         let observerMode: Bool
@@ -179,26 +165,6 @@ extension PostReceiptDataOperation {
         let sdkOriginated: Bool
         let metadata: [String: String]?
         let containsAttributionData: Bool
-    }
-
-    struct Paywall {
-
-        var paywallID: String?
-        var sessionID: String
-        var revision: Int
-        var displayMode: PaywallViewMode
-        var darkMode: Bool
-        var localeIdentifier: String
-        var source: PaywallSource?
-
-        // Sent at the top level of the post-receipt body as `presented_workflow_id`/`presented_step_id`,
-        // not inside the nested `paywall` object — excluded from Codable via the CodingKeys enum below.
-        var workflowId: String?
-        var stepId: String?
-
-        /// Encoded inside the nested paywall object for transaction attribution.
-        var traceId: String?
-
     }
 
     struct AppliedTargetingRule {
@@ -238,7 +204,6 @@ extension PostReceiptDataOperation.PostData {
             appliedTargetingRule: data.presentedOfferingContext?.targetingContext.flatMap {
                 .init(revision: $0.revision, ruleId: $0.ruleId)
             },
-            paywall: data.paywall,
             observerMode: observerMode,
             purchaseCompletedBy: purchaseCompletedBy,
             initiationSource: postReceiptSource.initiationSource,
@@ -251,24 +216,6 @@ extension PostReceiptDataOperation.PostData {
             metadata: data.metadata,
             containsAttributionData: containsAttributionData
         )
-    }
-}
-
-private extension PurchasedTransactionData {
-
-    var paywall: PostReceiptDataOperation.Paywall? {
-        guard let paywall = self.presentedPaywall else { return nil }
-
-        return .init(paywallID: paywall.data.paywallIdentifier,
-                     sessionID: paywall.data.sessionIdentifier.uuidString,
-                     revision: paywall.data.paywallRevision,
-                     displayMode: paywall.data.displayMode,
-                     darkMode: paywall.data.darkMode,
-                     localeIdentifier: paywall.data.localeIdentifier,
-                     source: paywall.data.source,
-                     workflowId: paywall.data.workflowId,
-                     stepId: paywall.data.stepId,
-                     traceId: paywall.data.traceId)
     }
 }
 
@@ -335,9 +282,6 @@ extension PostReceiptDataOperation.PostData: Encodable {
         case presentedCheckpointIdentifier
         case presentedTraceID = "presented_trace_id"
         case appliedTargetingRule
-        case paywall
-        case presentedWorkflowId = "presented_workflow_id"
-        case presentedStepId = "presented_step_id"
         case testReceiptIdentifier = "test_receipt_identifier"
         case appTransaction = "app_transaction"
         case transactionId = "transaction_id"
@@ -369,9 +313,6 @@ extension PostReceiptDataOperation.PostData: Encodable {
         try container.encodeIfPresent(self.presentedCheckpointIdentifier, forKey: .presentedCheckpointIdentifier)
         try container.encodeIfPresent(self.presentedTraceID, forKey: .presentedTraceID)
         try container.encodeIfPresent(self.appliedTargetingRule, forKey: .appliedTargetingRule)
-        try container.encodeIfPresent(self.paywall, forKey: .paywall)
-        try container.encodeIfPresent(self.paywall?.workflowId, forKey: .presentedWorkflowId)
-        try container.encodeIfPresent(self.paywall?.stepId, forKey: .presentedStepId)
         try container.encodeIfPresent(self.purchaseCompletedBy?.name, forKey: .purchaseCompletedBy)
 
         try container.encodeIfPresent(
@@ -386,22 +327,6 @@ extension PostReceiptDataOperation.PostData: Encodable {
     }
 
     var fetchToken: String? { return self.receipt.serialized() }
-}
-
-extension PostReceiptDataOperation.Paywall: Codable {
-
-    private enum CodingKeys: String, CodingKey {
-
-        case paywallID = "paywallId"
-        case sessionID = "sessionId"
-        case revision
-        case displayMode
-        case darkMode
-        case localeIdentifier = "locale"
-        case source
-        case traceId
-
-    }
 }
 
 extension PostReceiptDataOperation.AppliedTargetingRule: Codable {
