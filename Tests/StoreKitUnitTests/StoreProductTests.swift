@@ -324,6 +324,15 @@ class StoreProductTests: StoreKitConfigTestCase {
         self.logger.verifyMessageWasLogged(Strings.storeKit.sk1_no_known_product_type, level: .debug)
     }
 
+    func testPricePerPeriod() async throws {
+        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
+
+        let storeProduct = try await ProductsFetcherSK2().product(withIdentifier: Self.productID)
+        expect(storeProduct.localizedPricePerWeek) == "$1.14"
+        expect(storeProduct.localizedPricePerMonth) == "$4.99"
+        expect(storeProduct.localizedPricePerYear) == "$59.88"
+    }
+
     func testPricePerPeriodRounding() async throws {
         let locale: Locale = .init(identifier: "en_US")
         let product = TestStoreProduct(
