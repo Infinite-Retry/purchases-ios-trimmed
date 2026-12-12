@@ -369,27 +369,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let userDefaults = userDefaults ?? UserDefaults.computeDefault()
         let deviceCache = DeviceCache(systemInfo: systemInfo, userDefaults: userDefaults)
 
-        let diagnosticsFileHandler: DiagnosticsFileHandlerType? = {
-            guard dangerousSettings?.uiPreviewMode != true,
-                  #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) else { return nil }
-            return DiagnosticsFileHandler()
-        }()
-
-        let diagnosticsTracker: DiagnosticsTrackerType? = {
-            if let handler = diagnosticsFileHandler, #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-                return DiagnosticsTracker(
-                    diagnosticsFileHandler: handler,
-                    collectionDecision: initialDiagnosticsCollectionDecision(
-                        remoteConfigEnabled: systemInfo.remoteConfigEnabled
-                    )
-                )
-            } else {
-                if diagnosticsEnabled {
-                    Logger.error(Strings.diagnostics.could_not_create_diagnostics_tracker)
-                }
-            }
-            return nil
-        }()
+        let diagnosticsTracker: DiagnosticsTrackerType? = nil
 
         let purchasedProductsFetcher = OfflineCustomerInfoCreator.createPurchasedProductsFetcherIfAvailable(
             diagnosticsTracker: diagnosticsTracker
@@ -597,27 +577,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         }
         let purchasesOrchestrator: PurchasesOrchestrator = {
             if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-                let diagnosticsSynchronizer: DiagnosticsSynchronizer?
-                if let diagnosticsFileHandler = diagnosticsFileHandler {
-                    let synchronizedUserDefaults = SynchronizedUserDefaults(userDefaults: userDefaults)
-                    diagnosticsSynchronizer = DiagnosticsSynchronizer(
-                        internalAPI: backend.internalAPI,
-                        handler: diagnosticsFileHandler,
-                        tracker: diagnosticsTracker,
-                        userDefaults: synchronizedUserDefaults,
-                        collectionDecision: initialDiagnosticsCollectionDecision(
-                            remoteConfigEnabled: systemInfo.remoteConfigEnabled
-                        )
-                    )
-                    Task {
-                        await diagnosticsFileHandler.updateDelegate(diagnosticsSynchronizer)
-                    }
-                } else {
-                    if diagnosticsEnabled {
-                        Logger.error(Strings.diagnostics.could_not_create_diagnostics_tracker)
-                    }
-                    diagnosticsSynchronizer = nil
-                }
                 let storeKit2ObserverModePurchaseDetector = StoreKit2ObserverModePurchaseDetector(
                     deviceCache: deviceCache,
                     allTransactionsProvider: SK2AllTransactionsProvider()
@@ -651,7 +610,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                     storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchaseDetector,
                     storeKit2ProductPurchaser: storeKit2ProductPurchaser,
                     storeMessagesHelper: storeMessagesHelper,
-                    diagnosticsSynchronizer: diagnosticsSynchronizer,
                     diagnosticsTracker: diagnosticsTracker,
                     winBackOfferEligibilityCalculator: winBackOfferEligibilityCalculator,
                 )
@@ -853,9 +811,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
         self.purchasesOrchestrator.delegate = self
         self.sdkSettingsConfigProvider.delegate = self
-        if !self.systemInfo.remoteConfigEnabled {
-            self.setDiagnosticsCollectionDecision(remoteDiagnosticsEnabled: nil)
-        }
         #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
         self.attribution.syncAttributesAndOfferingsIfNeededHandler = { completion in
             completion(nil, NewErrorUtils.featureNotAvailableInCustomEntitlementsComputationModeError().asPublicError)
@@ -2225,25 +2180,6 @@ extension Purchases: SDKSettingsConfigProviderDelegate {
 
     func sdkSettingsConfigProviderDidUpdate(_ settings: SDKSettings) {
         self.systemInfo.setPreferApplicationLocale(settings.paywalls?.preferApplicationLocale == true)
-        self.setDiagnosticsCollectionDecision(remoteDiagnosticsEnabled: settings.diagnostics?.enabled)
-    }
-
-    private func setDiagnosticsCollectionDecision(remoteDiagnosticsEnabled: Bool?) {
-        if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-            let isEnabledBySDKConfiguration = self.currentConfiguration?.diagnosticsEnabled ?? false
-            let decision = resolvedDiagnosticsCollectionDecision(
-                remoteDiagnosticsEnabled: remoteDiagnosticsEnabled,
-                diagnosticsEnabled: isEnabledBySDKConfiguration
-            )
-            Logger.debug(Strings.diagnostics.diagnostics_collection_decision(
-                isEnabled: decision == .enabled,
-                isEnabledBySDKConfiguration: remoteDiagnosticsEnabled == nil
-            ))
-            self.diagnosticsTracker?.setCollectionDecision(decision)
-            Task { [weak self] in
-                await self?.purchasesOrchestrator.diagnosticsSynchronizer?.setCollectionDecision(decision)
-            }
-        }
     }
 
 }
@@ -2257,24 +2193,6 @@ extension Purchases: SDKSettingsConfigProviderDelegate {
 // async contexts in a much more simple way without errors like:
 // "Capture of 'self' with non-sendable type 'Purchases' in a `@Sendable` closure"
 extension Purchases: @unchecked Sendable {}
-
-@available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-func initialDiagnosticsCollectionDecision(
-    remoteConfigEnabled: Bool
-) -> DiagnosticsCollectionDecision {
-    return remoteConfigEnabled ? .undetermined : .disabled
-}
-
-/// Resolves diagnostics collection using the remote setting when present, otherwise falling back
-/// to ``Configuration/Builder/with(diagnosticsEnabled:)``. The remote setting is enabled only at
-/// the developer's request or with their explicit approval.
-@available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-func resolvedDiagnosticsCollectionDecision(
-    remoteDiagnosticsEnabled: Bool?,
-    diagnosticsEnabled: Bool
-) -> DiagnosticsCollectionDecision {
-    return .init(enabled: remoteDiagnosticsEnabled ?? diagnosticsEnabled)
-}
 
 // MARK: Internal
 

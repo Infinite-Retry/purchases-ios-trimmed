@@ -85,7 +85,6 @@ final class PurchasesOrchestrator {
     var _storeKit2TransactionListener: Any?
     var _storeKit2PurchaseIntentListener: Any?
     var _storeKit2StorefrontListener: Any?
-    var _diagnosticsSynchronizer: Any?
     var _diagnosticsTracker: Any?
     var _storeKit2ObserverModePurchaseDetector: Any?
     // swiftlint:enable identifier_name
@@ -109,11 +108,6 @@ final class PurchasesOrchestrator {
     var storeKit2StorefrontListener: StoreKit2StorefrontListener {
         // swiftlint:disable:next force_cast force_unwrapping
         return self._storeKit2StorefrontListener! as! StoreKit2StorefrontListener
-    }
-
-    @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
-    var diagnosticsSynchronizer: DiagnosticsSynchronizerType? {
-        return self._diagnosticsSynchronizer as? DiagnosticsSynchronizerType
     }
 
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
@@ -151,7 +145,6 @@ final class PurchasesOrchestrator {
                      storeKit2ObserverModePurchaseDetector: StoreKit2ObserverModePurchaseDetectorType,
                      storeKit2ProductPurchaser: StoreKit2ProductPurchaserType,
                      storeMessagesHelper: StoreMessagesHelperType?,
-                     diagnosticsSynchronizer: DiagnosticsSynchronizerType?,
                      diagnosticsTracker: DiagnosticsTrackerType?,
                      winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?,
                      dateProvider: DateProvider = DateProvider(),
@@ -184,8 +177,6 @@ final class PurchasesOrchestrator {
             notificationCenter: notificationCenter
         )
 
-        self._diagnosticsSynchronizer = diagnosticsSynchronizer
-
         self._storeKit2TransactionListener = storeKit2TransactionListener
         self._storeKit2StorefrontListener = storeKit2StorefrontListener
         self._storeKit2ObserverModePurchaseDetector = storeKit2ObserverModePurchaseDetector
@@ -209,10 +200,6 @@ final class PurchasesOrchestrator {
 
         Task {
             await setSK2DelegateAndStartListening()
-        }
-
-        Task {
-            await syncDiagnosticsIfNeeded()
         }
     }
 
@@ -2381,14 +2368,6 @@ extension PurchasesOrchestrator {
 
 @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
 extension PurchasesOrchestrator {
-
-    private func syncDiagnosticsIfNeeded() async {
-        do {
-            try await diagnosticsSynchronizer?.syncDiagnosticsIfNeeded()
-        } catch {
-            Logger.error(Strings.diagnostics.could_not_synchronize_diagnostics(error: error))
-        }
-    }
 
     private func setSK2DelegateAndStartListening() async {
         // The Simulated Store ("Test Store") never produces StoreKit transactions, so there's no
