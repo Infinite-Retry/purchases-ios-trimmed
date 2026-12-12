@@ -158,11 +158,6 @@ class HTTPClient {
 
 extension HTTPClient {
 
-    static let rcContainerFormatAcceptHeaderValue = "application/x-rc-format"
-    static var rcContainerFormatElementEncodingHeaderValue: String {
-        return RCContainer.Element.ContentEncoding.requestElementEncodingHeaderValue
-    }
-
     static func authorizationHeader(withAPIKey apiKey: String) -> RequestHeaders {
         return [RequestHeader.authorization.rawValue: "Bearer \(apiKey)"]
     }

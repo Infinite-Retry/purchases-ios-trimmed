@@ -25,18 +25,18 @@ class PurchaseParamsTests: TestCase {
 
     // MARK: - PurchaseParams
     func testPurchaseParamsBuilderWithProduct() async throws {
-        let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
-        let storeProduct = StoreProduct(sk1Product: product)
+        let product = StoreProduct.mock("com.product.id1")
+        let storeProduct = product
         let params = PurchaseParams.Builder(product: storeProduct).build()
         expect(params.package).to(beNil())
-        expect(params.product).to(equal(StoreProduct(sk1Product: product)))
+        expect(params.product).to(equal(product))
     }
 
     func testPurchaseParamsBuilderWithPackage() async throws {
-        let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
+        let product = StoreProduct.mock("com.product.id1")
         let package = Package(identifier: "package",
                               packageType: .monthly,
-                              storeProduct: StoreProduct(sk1Product: product),
+                              storeProduct: product,
                               offeringIdentifier: "offering",
                               webCheckoutUrl: nil)
         let params = PurchaseParams.Builder(package: package).build()
@@ -45,14 +45,14 @@ class PurchaseParamsTests: TestCase {
     }
 
     func testPurchaseParamsBuilderWithOptions() async throws {
-        let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
+        let product = StoreProduct.mock("com.product.id1")
         let package = Package(identifier: "package",
                               packageType: .monthly,
-                              storeProduct: StoreProduct(sk1Product: product),
+                              storeProduct: product,
                               offeringIdentifier: "offering",
                               webCheckoutUrl: nil)
         let discount = MockStoreProductDiscount(offerIdentifier: "offerid1",
-                                                currencyCode: product.priceLocale.currencyCode,
+                                                currencyCode: product.currencyCode,
                                                 price: 11.1,
                                                 localizedPriceString: "$11.10",
                                                 paymentMode: .payAsYouGo,
@@ -110,8 +110,8 @@ class PurchaseParamsTests: TestCase {
     }
 
     func testPurchaseParamsBuilderWithQuantity() async throws {
-        let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
-        let storeProduct = StoreProduct(sk1Product: product)
+        let product = StoreProduct.mock("com.product.id1")
+        let storeProduct = product
 
         let paramsDefault = PurchaseParams.Builder(product: storeProduct).build()
         expect(paramsDefault.quantity).to(beNil())
@@ -136,8 +136,8 @@ class PurchaseParamsTests: TestCase {
     #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
     func testPurchaseParamsBuilderWithIntoOfferJWS() async throws {
         if #available(iOS 15.0, macOS 15.4, tvOS 18.4, watchOS 11.4, visionOS 2.4, *) {
-            let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
-            let storeProduct = StoreProduct(sk1Product: product)
+            let product = StoreProduct.mock("com.product.id1")
+            let storeProduct = product
 
             let paramsDefault = PurchaseParams.Builder(product: storeProduct).build()
             expect(paramsDefault.introductoryOfferEligibilityJWS).to(beNil())
@@ -162,8 +162,8 @@ class PurchaseParamsTests: TestCase {
 
     func testPurchaseParamsBuilderWithPromotionalOfferPurchaseOptions() async throws {
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, visionOS 1.0, *) {
-            let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
-            let storeProduct = StoreProduct(sk1Product: product)
+            let product = StoreProduct.mock("com.product.id1")
+            let storeProduct = product
             let package = Package(identifier: "package",
                                   packageType: .monthly,
                                   storeProduct: storeProduct,
@@ -241,10 +241,10 @@ class PurchaseParamsTests: TestCase {
 @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
 extension PurchaseParamsTests {
     private func buildMockPackage() -> Package {
-        let product = MockSK1Product(mockProductIdentifier: "com.product.id1")
+        let product = StoreProduct.mock("com.product.id1")
         return Package(identifier: "package",
                        packageType: .monthly,
-                       storeProduct: StoreProduct(sk1Product: product),
+                       storeProduct: product,
                        offeringIdentifier: "offering",
                        webCheckoutUrl: nil)
     }

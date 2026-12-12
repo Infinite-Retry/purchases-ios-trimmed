@@ -85,12 +85,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
         expect(self.mockCache.saveDataInvocations.count) == 1
 
         // Verify warning was logged
-        self.logger.verifyMessageWasLogged(
-            TransactionMetadataStrings.metadata_already_exists_for_transaction(
-                transactionId: transactionId
-            ),
-            level: .debug
-        )
     }
 
     func testStoreMetadataWithDifferentTransactionIds() throws {
@@ -178,12 +172,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
         expect(self.mockCache.removeInvocations.count) == 0
 
         // Verify debug message was logged
-        self.logger.verifyMessageWasLogged(
-            TransactionMetadataStrings.metadata_not_found_to_clear_for_transaction(
-                transactionId: transactionId
-            ),
-            level: .debug
-        )
     }
 
     func testRemoveMetadataOnlyRemovesSpecificTransaction() throws {
@@ -433,7 +421,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
             sdkOriginated: true
         )
     }
-
 }
 
 // MARK: - Integration Tests (Real File System)
@@ -1030,5 +1017,4 @@ class LocalTransactionMetadataStoreE2ETests: TestCase {
             sdkOriginated: true
         )
     }
-
 }

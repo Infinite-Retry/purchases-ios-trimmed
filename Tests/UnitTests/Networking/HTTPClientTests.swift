@@ -72,18 +72,8 @@ class BaseHTTPClientTests<ETag: ETagManager, TimeoutManager: HTTPRequestTimeoutM
 
     fileprivate final func createClient(
         _ systemInfo: SystemInfo,
-        operationDispatcher: OperationDispatcher = MockOperationDispatcher(),
-        apiSourceProvider: RemoteConfigSourceProviderType? = nil,
-        sourceHealthChecker: SourceHealthCheckerType = SourceHealthChecker(
-            internalSettings: DangerousSettings.Internal.default
-        )
+        operationDispatcher: OperationDispatcher = MockOperationDispatcher()
     ) -> HTTPClient {
-        // The real `SourceHealthChecker` default keeps health probes visible to OHHTTPStubs; tests
-        // that need a fixed health result inject a `MockSourceHealthChecker` instead.
-        let apiSourceFailover = apiSourceProvider.map {
-            APISourceFailover(sourceProvider: $0,
-                              healthChecker: sourceHealthChecker)
-        }
         return HTTPClient(systemInfo: systemInfo,
                           eTagManager: self.eTagManager,
                           tokenManager: self.tokenManager,
@@ -92,7 +82,6 @@ class BaseHTTPClientTests<ETag: ETagManager, TimeoutManager: HTTPRequestTimeoutM
                           dnsChecker: MockDNSChecker.self,
                           networkTimeout: .custom(defaultRequestTimeout),
                           operationDispatcher: operationDispatcher,
-                          apiSourceFailover: apiSourceFailover,
                           timeoutManager: timeoutManager)
     }
 }
@@ -126,587 +115,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
         }
 
         expect(hostCorrect.value) == true
-    }
-
-    func testUsesAPISourceHostFromProviderWhenSet() throws {
-        let apiSourceHost = "custom-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(host: apiSourceHost)
-        )
-
-        let hostCorrect: Atomic<Bool> = false
-        stub(condition: isHost(apiSourceHost)) { _ in
-            hostCorrect.value = true
-            return .emptySuccessResponse()
-        }
-
-        let request = HTTPRequest(method: .get, path: .mockPath)
-        waitUntil { completion in
-            client.perform(request) { (_: EmptyResponse) in completion() }
-        }
-
-        expect(hostCorrect.value) == true
-    }
-
-    func testUsesServerHostURLWhenNoAPISourceProvider() throws {
-        // No provider injected: behavior is unchanged and requests target `serverHostURL`.
-        let hostCorrect: Atomic<Bool> = false
-        let host = try XCTUnwrap(SystemInfo.apiBaseURL.host)
-        stub(condition: isHost(host)) { _ in
-            hostCorrect.value = true
-            return .emptySuccessResponse()
-        }
-
-        let request = HTTPRequest(method: .get, path: .mockPath)
-        waitUntil { completion in
-            self.client.perform(request) { (_: EmptyResponse) in completion() }
-        }
-
-        expect(hostCorrect.value) == true
-    }
-
-    func testProxyURLTakesPrecedenceOverAPISource() throws {
-        let proxyURL = try XCTUnwrap(URL(string: "https://proxy.rc-test.com"))
-        SystemInfo.proxyURL = proxyURL
-        defer { SystemInfo.proxyURL = nil }
-
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(host: "custom-api.rc-test.com")
-        )
-
-        let hostCorrect: Atomic<Bool> = false
-        stub(condition: isHost("proxy.rc-test.com")) { _ in
-            hostCorrect.value = true
-            return .emptySuccessResponse()
-        }
-
-        let request = HTTPRequest(method: .get, path: .mockPath)
-        waitUntil { completion in
-            client.perform(request) { (_: EmptyResponse) in completion() }
-        }
-
-        expect(hostCorrect.value) == true
-    }
-
-    func testOverriddenAPIBaseURLPinsHostAndBypassesAPISource() throws {
-        let overriddenHost = "pinned-api.rc-test.com"
-        SystemInfo.apiBaseURL = try XCTUnwrap(URL(string: "https://\(overriddenHost)"))
-        defer { SystemInfo.apiBaseURL = SystemInfo.defaultApiBaseURL }
-
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(host: "custom-api.rc-test.com")
-        )
-
-        let hostCorrect: Atomic<Bool> = false
-        stub(condition: isHost(overriddenHost)) { _ in
-            hostCorrect.value = true
-            return .emptySuccessResponse()
-        }
-
-        let request = HTTPRequest(method: .get, path: .mockPath)
-        waitUntil { completion in
-            client.perform(request) { (_: EmptyResponse) in completion() }
-        }
-
-        expect(hostCorrect.value) == true
-    }
-
-    func testETagRetryTargetsTheSameAPISourceHost() throws {
-        let apiSourceHost = "custom-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(host: apiSourceHost)
-        )
-
-        // Count requests reaching the API source host. If the ETag refresh retry ignored the API source and
-        // fell back to the default host, this host would only be hit once (and the unstubbed default host
-        // request would not succeed).
-        let apiSourceRequests: Atomic<Int> = .init(0)
-        stub(condition: isHost(apiSourceHost)) { [eTagManager = self.eTagManager!] _ in
-            defer { apiSourceRequests.value += 1 }
-            // On the retry, let the ETag manager return a result so the request completes.
-            if apiSourceRequests.value > 0 {
-                eTagManager.shouldReturnResultFromBackend = true
-            }
-            return .emptySuccessResponse()
-        }
-
-        // First attempt: an ETag cache miss (nil result) forces a refresh retry.
-        self.eTagManager.shouldReturnResultFromBackend = false
-        self.eTagManager.stubbedHTTPResultFromCacheOrBackendResult = nil
-
-        let result: DataResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(apiSourceRequests.value) == 2
-    }
-
-    // MARK: - API source failover
-
-    private static let healthCheckPath = "/v1/health/connectivity"
-
-    /// Stubs `host`, counting and answering its health probes and its regular requests separately.
-    private func stubHost(
-        _ host: String,
-        healthStatusCode: Int32 = 200,
-        response: @escaping () -> HTTPStubsResponse
-    ) -> (healthChecks: Atomic<Int>, requests: Atomic<Int>) {
-        let healthChecks: Atomic<Int> = .init(0)
-        let requests: Atomic<Int> = .init(0)
-        stub(condition: isHost(host) && isPath(Self.healthCheckPath)) { _ in
-            healthChecks.modify { $0 += 1 }
-            return HTTPStubsResponse(data: Data(), statusCode: healthStatusCode, headers: nil)
-        }
-        stub(condition: isHost(host) && !isPath(Self.healthCheckPath)) { _ in
-            requests.modify { $0 += 1 }
-            return response()
-        }
-        return (healthChecks, requests)
-    }
-
-    func testFallsBackToNextAPISourceWhenCurrentSourceFails() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) { .serverDownResponse() }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(first.requests.value) == 1
-        expect(first.healthChecks.value) == 1
-        expect(second.requests.value) == 1
-    }
-
-    func testDoesNotFailOverWhenSourceIsHealthyDespiteServerError() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 200) { .serverDownResponse() }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        // The source is healthy, so the request failure was not a source outage: the original
-        // error surfaces without switching hosts.
-        expect(result).to(beFailure())
-        expect(first.requests.value) == 1
-        expect(first.healthChecks.value) == 1
-        expect(second.requests.value) == 0
-    }
-
-    func test4xxDoesNotFailOverAndDoesNotHealthCheck() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost) {
-            HTTPStubsResponse(data: Data(), statusCode: 400, headers: nil)
-        }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(first.requests.value) == 1
-        expect(first.healthChecks.value) == 0
-        expect(second.requests.value) == 0
-    }
-
-    func testFailsOverOnConnectionFailureWhenHealthCheckFails() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) {
-            HTTPStubsResponse(error: URLError(.cannotConnectToHost))
-        }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(first.requests.value) == 1
-        expect(second.requests.value) == 1
-    }
-
-    func testDoesNotFailOverOnConnectionFailureWhenSourceIsHealthy() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 200) {
-            HTTPStubsResponse(error: URLError(.cannotConnectToHost))
-        }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(first.healthChecks.value) == 1
-        expect(second.requests.value) == 0
-    }
-
-    // MARK: - Simulated host failures
-
-    func testSimulatedUnreachableSourceFailsOverToTheNextSource() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClientSimulating(
-            .init(serverErrorHosts: [], unreachableHosts: [firstHost]),
-            apiSourceHosts: [firstHost, secondHost]
-        )
-
-        let serverErrors = self.stubForcedServerErrors()
-        let first = self.stubHost(firstHost) { .emptySuccessResponse() }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(serverErrors.value) == 1
-        expect(first.requests.value) == 0
-        expect(first.healthChecks.value) == 0
-        expect(second.requests.value) == 1
-    }
-
-    func testSimulatedServerErrorDoesNotFailOverWhileTheSourceIsHealthy() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClientSimulating(
-            .init(serverErrorHosts: [firstHost], unreachableHosts: []),
-            apiSourceHosts: [firstHost, secondHost]
-        )
-
-        let serverErrors = self.stubForcedServerErrors()
-        let first = self.stubHost(firstHost, healthStatusCode: 200) { .emptySuccessResponse() }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(serverErrors.value) == 1
-        expect(first.requests.value) == 0
-        expect(first.healthChecks.value) == 1
-        expect(second.requests.value) == 0
-    }
-
-    func testSimulatedFailuresApplyFromTheNextRequestWhenChanged() {
-        let host = "first-api.rc-test.com"
-        let failures: Atomic<SimulatedHostFailures> = .init(.init(serverErrorHosts: [host], unreachableHosts: []))
-        let client = self.createClientSimulating({ failures.value }, apiSourceHosts: [host])
-
-        let serverErrors = self.stubForcedServerErrors()
-        let source = self.stubHost(host) { .emptySuccessResponse() }
-
-        let failedResult: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        failures.value = SimulatedHostFailures.none
-
-        let succeededResult: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(failedResult).to(beFailure())
-        expect(succeededResult).to(beSuccess())
-        expect(serverErrors.value) == 1
-        expect(source.requests.value) == 1
-    }
-
-    func testSimulatedFailuresDoNotAffectProxiedRequests() throws {
-        let proxyURL = try XCTUnwrap(URL(string: "https://proxy.rc-test.com"))
-        SystemInfo.proxyURL = proxyURL
-        defer { SystemInfo.proxyURL = nil }
-
-        let primaryHost = try XCTUnwrap(SystemInfo.apiBaseURL.host)
-        let client = self.createClientSimulating(
-            .init(serverErrorHosts: [], unreachableHosts: [primaryHost]),
-            apiSourceHosts: [primaryHost]
-        )
-
-        let serverErrors = self.stubForcedServerErrors()
-        let proxy = self.stubHost("proxy.rc-test.com") { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(serverErrors.value) == 0
-        expect(proxy.requests.value) == 1
-    }
-
-    private func createClientSimulating(
-        _ failures: SimulatedHostFailures,
-        apiSourceHosts: [String]
-    ) -> HTTPClient {
-        return self.createClientSimulating({ failures }, apiSourceHosts: apiSourceHosts)
-    }
-
-    private func createClientSimulating(
-        _ failures: @escaping @Sendable () -> SimulatedHostFailures,
-        apiSourceHosts: [String]
-    ) -> HTTPClient {
-        let internalSettings = DangerousSettings.Internal(forceServerErrorStrategy: .simulating(failures))
-        let systemInfo = MockSystemInfo(
-            finishTransactions: true,
-            dangerousSettings: DangerousSettings(autoSyncPurchases: true, internalSettings: internalSettings)
-        )
-        return self.createClient(
-            systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: apiSourceHosts),
-            sourceHealthChecker: SourceHealthChecker(internalSettings: internalSettings)
-        )
-    }
-
-    /// Counts the requests a `ForceServerErrorStrategy` redirected to its server error URL, answering them with a 502.
-    private func stubForcedServerErrors() -> Atomic<Int> {
-        let requests: Atomic<Int> = .init(0)
-        stub(condition: isAbsoluteURLString(ForceServerErrorStrategy.defaultServerErrorURL.absoluteString)) { _ in
-            requests.modify { $0 += 1 }
-            return HTTPStubsResponse(data: Data(), statusCode: 502, headers: nil)
-        }
-        return requests
-    }
-
-    func testDoesNotHealthCheckOrFailOverOnDeviceConnectivityError() {
-        // Unlike Android, iOS can tell a device-connectivity failure apart from a host outage using
-        // the original request's URLError code. Switching hosts can't fix a device without
-        // connectivity, so the health check endpoint must not even be probed.
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost) {
-            HTTPStubsResponse(error: URLError(.notConnectedToInternet))
-        }
-        let second = self.stubHost(secondHost) { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(first.requests.value) == 1
-        expect(first.healthChecks.value) == 0
-        expect(second.requests.value) == 0
-    }
-
-    func testSurfacesOriginalErrorOnceSourcesAreExhausted() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) { .serverDownResponse() }
-        let second = self.stubHost(secondHost, healthStatusCode: 500) { .serverDownResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(first.requests.value) == 1
-        expect(second.requests.value) == 1
-    }
-
-    func testUsesStaticFallbackHostOnceSourcesAreExhausted() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) { .serverDownResponse() }
-        let second = self.stubHost(secondHost, healthStatusCode: 500) { .serverDownResponse() }
-        let fallback = self.stubHost("api-production.8-lives-cat.io") { .emptySuccessResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPathWithFallbacks)) { completion($0) }
-        }
-
-        // The static per-endpoint fallback host stays the last resort once every source declined.
-        expect(result).to(beSuccess())
-        expect(first.requests.value) == 1
-        expect(second.requests.value) == 1
-        expect(fallback.requests.value) == 1
-    }
-
-    func testPostRetriesWithItsBodyOnTheNextAPISource() throws {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let body = AnyEncodableRequestBody(["arg": "value"])
-        let bodyData = try JSONEncoder.default.encode(body)
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) { .serverDownResponse() }
-        let secondHostBodyCorrect: Atomic<Bool> = false
-        stub(condition: isHost(secondHost) && hasBody(bodyData)) { _ in
-            secondHostBodyCorrect.value = true
-            return .emptySuccessResponse()
-        }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .post(body), path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beSuccess())
-        expect(first.requests.value) == 1
-        expect(secondHostBodyCorrect.value) == true
-    }
-
-    func testCapsAPISourceAttemptsWhenTheListKeepsRearming() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        // A provider that re-arms its exhausted list on every read, simulating a topic rebuild or
-        // interval restart happening while a request walks the list.
-        let provider = AlwaysRearmingSourceProvider(
-            wrapping: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: provider
-        )
-
-        let first = self.stubHost(firstHost, healthStatusCode: 500) { .serverDownResponse() }
-        let second = self.stubHost(secondHost, healthStatusCode: 500) { .serverDownResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(first.requests.value + second.requests.value) == 5
-    }
-
-    func testRequestQueuedDuringAHealthCheckRunsAfterTheFailoverRetry() {
-        // While the probe is in flight the serial pipeline stays stalled, and the failover retry is
-        // requeued at the front: a request enqueued during the probe must run only after the retry.
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(hosts: [firstHost, secondHost])
-        )
-
-        let endpointHits: Atomic<[String]> = .init([])
-
-        stub(condition: isHost(firstHost) && isPath(Self.healthCheckPath)) { _ in
-            HTTPStubsResponse(data: Data(), statusCode: 503, headers: nil)
-                .responseTime(0.3)
-        }
-        stub(condition: isHost(firstHost) && !isPath(Self.healthCheckPath)) { request in
-            endpointHits.modify { $0.append("first:\(request.url?.path ?? "")") }
-            return .serverDownResponse()
-        }
-        stub(condition: isHost(secondHost) && !isPath(Self.healthCheckPath)) { request in
-            endpointHits.modify { $0.append("second:\(request.url?.path ?? "")") }
-            return .emptySuccessResponse()
-        }
-
-        let firstRequestPath = HTTPRequest.Path.mockPath.relativePath
-        let queuedRequestPath = HTTPRequest.Path.getCustomerInfo(appUserID: "queued-user").relativePath
-
-        let firstRequestCompleted: Atomic<Bool> = false
-        client.perform(.init(method: .get, path: .mockPath)) { (_: EmptyResponse) in
-            firstRequestCompleted.value = true
-        }
-        // Enqueued while the first request's attempt/probe is in flight.
-        let queuedResult: EmptyResponse? = waitUntilValue(timeout: .seconds(5)) { completion in
-            client.perform(.init(method: .get, path: .getCustomerInfo(appUserID: "queued-user"))) {
-                completion($0)
-            }
-        }
-
-        expect(queuedResult).to(beSuccess())
-        expect(firstRequestCompleted.value) == true
-        expect(endpointHits.value) == [
-            "first:\(firstRequestPath)",
-            "second:\(firstRequestPath)",
-            "second:\(queuedRequestPath)"
-        ]
-    }
-
-    func testRecordsAPISourceTimeoutBeforeHealthCheckCompletes() {
-        let host = "first-api.rc-test.com"
-        let healthCheckStarted = self.expectation(description: "Health check started")
-        let healthChecker = DelayedSourceHealthChecker(checkStarted: healthCheckStarted)
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: Self.apiSourceProvider(host: host),
-            sourceHealthChecker: healthChecker
-        )
-
-        stub(condition: isHost(host)) { _ in .timeoutResponse() }
-
-        let requestCompleted = self.expectation(description: "Request completed")
-        client.perform(.init(method: .get, path: .mockPath)) { (_: EmptyResponse) in
-            requestCompleted.fulfill()
-        }
-
-        self.wait(for: [healthCheckStarted], timeout: 1)
-
-        XCTAssertEqual(
-            self.timeoutManager.timeout(
-                host: host,
-                isFallbackHostRequest: false,
-                endpointSupportsFallbackURLs: false,
-                isProxied: false
-            ),
-            HTTPRequestTimeoutManager.Timeout.mainSourceNoFallbackReduced
-        )
-
-        healthChecker.complete(isHealthy: false)
-        self.wait(for: [requestCompleted], timeout: 1)
     }
 
     func testPassesHeaders() {
@@ -899,27 +307,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
         }
 
         expect(header.value) == "false"
-    }
-
-    func testPassesIsSandboxTrueForSimulatedStoreAPIKeyEvenIfNotSandbox() {
-        let headerName = "X-Is-Sandbox"
-        self.systemInfo.stubbedIsSandbox = false
-        self.systemInfo.stubbedApiKeyValidationResult = .simulatedStore
-
-        let header: Atomic<String?> = nil
-
-        stub(condition: hasHeaderNamed(headerName)) { request in
-            header.value = request.value(forHTTPHeaderField: headerName)
-            return .emptySuccessResponse()
-        }
-
-        let request = HTTPRequest(method: .post([:]), path: .mockPath)
-
-        waitUntil { completion in
-            self.client.perform(request) { (_: EmptyResponse) in completion() }
-        }
-
-        expect(header.value) == "true"
     }
 
     func testAlwaysPassesIsDebugBuildHeaderInReleaseMode() {
@@ -1318,7 +705,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
         expect(result).toNot(beNil())
         expect(result).to(beSuccess())
         expect(result?.value?.body) == responseData
-        self.logger.verifyMessageWasNotLogged("Queued request GET /v1/subscribers/identify for retry in 0.0 seconds.")
     }
 
     func testNoContentResponseBodyDataConvertsNilToEmptyData() {
@@ -1363,83 +749,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
 
         expect(self.eTagManager.invokedHTTPResultFromCacheOrBackend) == true
         expect(self.eTagManager.invokedHTTPResultFromCacheOrBackendCount) == 1
-    }
-
-    func testRemoteConfigFallbackSendsETagHeaders() {
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app")
-        let request = HTTPRequest(method: .get, path: path)
-        let responseData = "{\"domain\":\"app\",\"manifest\":\"test\",\"active_topics\":[],\"topics\":{}}".asData
-        let eTag = "fallback-etag"
-        let eTagValidationTime = Date(timeIntervalSince1970: 1234567)
-
-        self.eTagManager.stubResponseEtag(eTag, validationTime: eTagValidationTime)
-
-        stub(condition: isPath(path)) { request in
-            expect(request.allHTTPHeaderFields?[ETagManager.eTagRequestHeader.rawValue]) == eTag
-            expect(request.allHTTPHeaderFields?[ETagManager.lastRefreshTimeRequestHeader.rawValue])
-            == eTagValidationTime.millisecondsSince1970.description
-
-            return HTTPStubsResponse(
-                data: responseData,
-                statusCode: .success,
-                headers: nil
-            )
-        }
-
-        let result = waitUntilValue { completion in
-            self.client.perform(request) { (response: DataResponse) in
-                completion(response)
-            }
-        }
-
-        expect(result).toNot(beNil())
-        expect(result).to(beSuccess())
-        expect(result?.value?.body) == responseData
-
-        expect(self.eTagManager.invokedETagHeader).to(beTrue())
-        expect(self.eTagManager.invokedHTTPResultFromCacheOrBackend) == true
-    }
-
-    func testRemoteConfigFallbackGetsCachedResponseWhenStatusCodeIsNotModified() {
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app")
-        let request = HTTPRequest(method: .get, path: path)
-        let cachedResponseData = """
-        {"domain":"app","manifest":"cached","active_topics":[],"topics":{}}
-        """.asData
-        let eTag = "fallback-etag"
-
-        self.eTagManager.stubResponseEtag(eTag)
-        self.eTagManager.shouldReturnResultFromBackend = false
-        self.eTagManager.stubbedHTTPResultFromCacheOrBackendResult = .init(
-            httpStatusCode: .success,
-            responseHeaders: [:],
-            body: cachedResponseData,
-            verificationResult: .verified,
-            isLoadShedderResponse: false,
-            isFallbackUrlResponse: false
-        )
-
-        stub(condition: isPath(path)) { request in
-            expect(request.allHTTPHeaderFields?[ETagManager.eTagRequestHeader.rawValue]) == eTag
-
-            return HTTPStubsResponse(
-                data: Data(),
-                statusCode: .notModified,
-                headers: nil
-            )
-        }
-
-        let response: VerifiedHTTPResponse<RemoteConfiguration>.Result? = waitUntilValue { completion in
-            self.client.perform(request) { (response: VerifiedHTTPResponse<RemoteConfiguration>.Result) in
-                completion(response)
-            }
-        }
-
-        expect(response).to(beSuccess())
-        expect(response?.value?.httpStatusCode) == .success
-        expect(response?.value?.body.domain) == "app"
-        expect(response?.value?.body.manifest) == "cached"
-        expect(self.eTagManager.invokedHTTPResultFromCacheOrBackend) == true
     }
 
     func testResponseOriginalSourceIsLoadShedderWhenHeaderIsTrue() throws {
@@ -1777,33 +1086,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
         expect(self.eTagManager.invokedETagHeader) == false
     }
 
-    func testRemoteConfigDoesNotUseETagCacheEvenIfResponseIncludesETagHeader() {
-        let request = HTTPRequest(
-            method: .post(RemoteConfigRequest(fetchContext: .appStart, appUserID: "app-user-id")),
-            path: HTTPRequest.Path.remoteConfig(domain: "app")
-        )
-        let headerPresent: Atomic<Bool?> = nil
-
-        stub(condition: isPath(request.path)) { request in
-            headerPresent.value = request.allHTTPHeaderFields?.keys.contains(
-                ETagManager.eTagRequestHeader.rawValue
-            ) == true
-            return HTTPStubsResponse(
-                data: Data(),
-                statusCode: .success,
-                headers: [ETagManager.eTagResponseHeader.rawValue: "ETAG"]
-            )
-        }
-
-        waitUntil { completion in
-            self.client.perform(request, with: .disabled) { (_: DataResponse) in completion() }
-        }
-
-        expect(headerPresent.value) == false
-        expect(self.eTagManager.invokedETagHeader) == false
-        expect(self.eTagManager.invokedHTTPResultFromCacheOrBackend) == false
-    }
-
     func testAlwaysPassesClientVersion() {
         let request = HTTPRequest(method: .post([:]), path: .mockPath)
 
@@ -2010,65 +1292,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
                 isProxied: false
             ),
             HTTPRequestTimeoutManager.Timeout.mainSourceSupportingFallbackReduced
-        )
-    }
-
-    func testRemoteConfigFallbackPathUsesFlatTimeoutAndDoesNotArmMemory() throws {
-        // The domain layer aims this path at a fallback host, so it must get the flat fallback tier
-        // rather than the aggressive main-source tiers.
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app")
-        let request = HTTPRequest(method: .get, path: path)
-        let host = try XCTUnwrap(path.serverHostURL.host)
-
-        let url = try XCTUnwrap(request.path.url(preferIAMPath: self.tokenManager.enabled)?.absoluteString)
-        stub(condition: isAbsoluteURLString(url)) { request in
-            XCTAssertEqual(request.timeoutInterval, HTTPRequestTimeoutManager.Timeout.flat)
-            return .timeoutResponse()
-        }
-
-        waitUntil { completion in
-            self.client.perform(request) { (_: DataResponse) in completion() }
-        }
-
-        // A timeout against a fallback host says nothing about the main source, so the host stays on
-        // its base tier.
-        XCTAssertEqual(
-            timeoutManager.timeout(
-                host: host,
-                isFallbackHostRequest: false,
-                endpointSupportsFallbackURLs: false,
-                isProxied: false
-            ),
-            HTTPRequestTimeoutManager.Timeout.mainSourceNoFallback
-        )
-    }
-
-    func testRemoteConfigFallbackSuccessDoesNotClearMainSourceMemory() throws {
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app")
-        let request = HTTPRequest(method: .get, path: path)
-        let host = try XCTUnwrap(path.serverHostURL.host)
-
-        timeoutManager.recordRequestResult(host: host, .mainSourceTimedOut)
-
-        let url = try XCTUnwrap(request.path.url(preferIAMPath: self.tokenManager.enabled)?.absoluteString)
-        stub(condition: isAbsoluteURLString(url)) { _ in
-            return .emptySuccessResponse()
-        }
-
-        waitUntil { completion in
-            self.client.perform(request) { (_: DataResponse) in completion() }
-        }
-
-        // A fallback-host response is no evidence that the main source recovered, so the recorded
-        // timeout must survive it.
-        XCTAssertEqual(
-            timeoutManager.timeout(
-                host: host,
-                isFallbackHostRequest: false,
-                endpointSupportsFallbackURLs: false,
-                isProxied: false
-            ),
-            HTTPRequestTimeoutManager.Timeout.mainSourceNoFallbackReduced
         )
     }
 
@@ -3288,12 +2511,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
 
         expect(response).to(beSuccess())
         expect(response?.value?.body) == responseData
-
-        self.logger.verifyMessageWasLogged(
-            "Performing redirect from '\(pathA.url(preferIAMPath: self.tokenManager.enabled)!.absoluteString)' " +
-            "to '\(pathB.url(preferIAMPath: self.tokenManager.enabled)!.absoluteString)'",
-            level: .debug
-        )
     }
 
     func testNormalResponsesAreNotDetectedAsLoadSheddder() throws {
@@ -3311,32 +2528,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
             self.client.perform(.init(method: .get, path: path), completionHandler: completion)
         }
         expect(response).to(beSuccess())
-
-        self.logger.verifyMessageWasNotLogged(Strings.network.request_handled_by_load_shedder(path))
-    }
-
-    func testLoadShedderResponsesAreLogged() throws {
-        let path: HTTPRequest.Path = .logIn
-
-        stub(condition: isPath(path)) { _ in
-            return HTTPStubsResponse(
-                data: .init(),
-                statusCode: .success,
-                headers: [
-                    HTTPClient.ResponseHeader.isLoadShedder.rawValue: "true"
-                ]
-            )
-        }
-
-        let response: DataResponse? = waitUntilValue { completion in
-            self.client.perform(.init(method: .get, path: path), completionHandler: completion)
-        }
-        expect(response).to(beSuccess())
-
-        self.logger.verifyMessageWasLogged(
-            Strings.network.request_handled_by_load_shedder(path),
-            level: .debug
-        )
     }
 
     // - MARK: Diagnostics http request performed tracking
@@ -3569,7 +2760,6 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
             nil
         )))
     }
-
 }
 
 // MARK: - HttpClient.Request Tests
@@ -3953,15 +3143,6 @@ extension HTTPClientTests {
                 completion(response)
             }
         }
-        self.logger.verifyMessageWasLogged(
-            "Queued request GET /v1/receipts for retry number 1 in 0.0 seconds."
-        )
-        self.logger.verifyMessageWasLogged(
-            "Queued request GET /v1/receipts for retry number 2 in 0.75 seconds."
-        )
-        self.logger.verifyMessageWasLogged(
-            "Queued request GET /v1/receipts for retry number 3 in 3.0 seconds."
-        )
         self.logger.verifyMessageWasLogged("Request GET /v1/receipts failed all 3 retries.")
     }
 
@@ -3977,16 +3158,6 @@ extension HTTPClientTests {
                 completion(response)
             }
         }
-        self.logger.verifyMessageWasNotLogged(
-            "Queued request GET /v1/subscribers/identify for retry number 1 in 0.0 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged(
-            "Queued request GET /v1/subscribers/identify for retry number 2 in 0.75 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged(
-            "Queued request GET /v1/subscribers/identify for retry number 3 in 3.0 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged("Request GET /v1/subscribers/identify failed all 3 retries.")
     }
 
     func testRetryCountHeaderIsAccurateWithNoRetries() throws {
@@ -4098,18 +3269,6 @@ extension HTTPClientTests {
         expect(result).toNot(beNil())
         expect(result).to(beSuccess())
 
-        self.logger.verifyMessageWasLogged(
-            "Queued request GET /v1/receipts for retry number 1 in 0.0 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged(
-            "Queued request GET /v1/receipts for retry number 2 in 0.75 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged(
-            "Queued request GET /v1/receipts for retry number 3 in 3.0 seconds."
-        )
-        self.logger.verifyMessageWasNotLogged(
-            "Request GET /v1/receipts failed all 3 retries."
-        )
 
         expect(self.signing.requests).to(beEmpty())
     }
@@ -4545,7 +3704,6 @@ extension HTTPClientTests {
 
         expect(requestCount.value) == 2
     }
-
 }
 
 // swiftlint:disable large_tuple
@@ -4617,7 +3775,6 @@ extension HTTPStubsResponse {
     convenience init(data: Data, statusCode: HTTPStatusCode, headers: HTTPClient.RequestHeaders?) {
         self.init(data: data, statusCode: Int32(statusCode.rawValue), headers: headers)
     }
-
 }
 
 // MARK: - Extensions
@@ -4643,7 +3800,6 @@ private extension BaseHTTPClientTests {
     }
 
     static var requestNumberKeyName: String { "request_number" }
-
 }
 
 extension BaseHTTPClientTests {
@@ -4670,7 +3826,6 @@ extension BaseHTTPClientTests {
             ]
         }
     }
-
 }
 
 extension HTTPRequest.Path {
@@ -4679,7 +3834,6 @@ extension HTTPRequest.Path {
     static let mockPath: Self = .logIn
     static let mockPathWithFallbacks: Self = .getProductEntitlementMapping
     static let receiptPath: Self = .postReceiptData
-
 }
 
 extension HTTPRequest.Method {
@@ -4701,7 +3855,6 @@ extension HTTPRequest.Method {
     internal static func post(_ body: [String: Any]) -> Self {
         return .post(AnyEncodableRequestBody(body))
     }
-
 }
 
 private struct AnyEncodableRequestBody: HTTPRequestBody, Decodable {
@@ -4713,7 +3866,6 @@ private struct AnyEncodableRequestBody: HTTPRequestBody, Decodable {
     }
 
     var contentForSignature: [(key: String, value: String?)] { [] }
-
 }
 
 // MARK: - HTTPClient Timeout Manager Tests
@@ -4778,35 +3930,6 @@ final class HTTPClientTimeoutManagerTests: BaseHTTPClientTests<MockETagManager, 
         expect(self.timeoutManager.recordedResults.first) == .mainSourceTimedOut
     }
 
-    func testRecordsEachAPISourceAttemptOnceWhenMultipleSourcesTimeOut() {
-        let firstHost = "first-api.rc-test.com"
-        let secondHost = "second-api.rc-test.com"
-        let healthChecker = MockSourceHealthChecker()
-        healthChecker.stubbedIsHealthy.value = false
-        let sourceProvider = RemoteConfigSourceProvider(
-            topicStore: APISourceTopicStore(urls: [
-                "https://\(firstHost)/",
-                "https://\(secondHost)/"
-            ])
-        )
-        let client = self.createClient(
-            self.systemInfo,
-            apiSourceProvider: sourceProvider,
-            sourceHealthChecker: healthChecker
-        )
-
-        stub(condition: isHost(firstHost) || isHost(secondHost)) { _ in .timeoutResponse() }
-
-        let result: EmptyResponse? = waitUntilValue { completion in
-            client.perform(.init(method: .get, path: .mockPath)) { completion($0) }
-        }
-
-        expect(result).to(beFailure())
-        expect(healthChecker.checkedSourceURLs.value.map(\.host)) == [firstHost, secondHost]
-        expect(self.timeoutManager.recordedHosts) == [firstHost, secondHost]
-        expect(self.timeoutManager.recordedResults) == [.mainSourceTimedOut, .mainSourceTimedOut]
-    }
-
     /// Verifies that when a request fails with a non-timeout error,
     /// the HTTPClient records the "other" event
     func testRecordsOtherResultWhenRequestFailsWithoutTimeout() {
@@ -4868,106 +3991,4 @@ final class HTTPClientTimeoutManagerTests: BaseHTTPClientTests<MockETagManager, 
         expect(self.timeoutManager.recordedResults).to(haveCount(1))
         expect(self.timeoutManager.recordedResults.first) == .successOnMainBackend
     }
-}
-
-extension HTTPClientTests {
-
-    /// A real `RemoteConfigSourceProvider` whose only API source is `https://<host>/`, so the resolved
-    /// base host is unambiguously provider-driven rather than the default `serverHostURL`.
-    fileprivate static func apiSourceProvider(host: String) -> RemoteConfigSourceProvider {
-        return self.apiSourceProvider(hosts: [host])
-    }
-
-    /// A real `RemoteConfigSourceProvider` whose API sources are `https://<host>/` in the given
-    /// (priority) order.
-    fileprivate static func apiSourceProvider(hosts: [String]) -> RemoteConfigSourceProvider {
-        return RemoteConfigSourceProvider(
-            topicStore: APISourceTopicStore(urls: hosts.map { "https://\($0)/" })
-        )
-    }
-
-}
-
-/// Re-arms the wrapped provider's exhausted list on every read, simulating a topic rebuild or
-/// interval restart happening while a request walks the list. Used to exercise the API source
-/// attempt cap.
-private final class AlwaysRearmingSourceProvider: RemoteConfigSourceProviderType {
-
-    private let wrapped: RemoteConfigSourceProvider
-
-    init(wrapping provider: RemoteConfigSourceProvider) {
-        self.wrapped = provider
-    }
-
-    func getCurrent(for purpose: RemoteConfigSourceHandle.Purpose) -> RemoteConfigSourceHandle? {
-        self.wrapped.restartIfExhausted(for: purpose)
-        return self.wrapped.getCurrent(for: purpose)
-    }
-
-    func reportUnhealthy(_ handle: RemoteConfigSourceHandle) {
-        self.wrapped.reportUnhealthy(handle)
-    }
-
-    func restart(for purpose: RemoteConfigSourceHandle.Purpose) {
-        self.wrapped.restart(for: purpose)
-    }
-
-    @discardableResult
-    func restartIfExhausted(for purpose: RemoteConfigSourceHandle.Purpose) -> Bool {
-        return self.wrapped.restartIfExhausted(for: purpose)
-    }
-
-}
-
-private final class DelayedSourceHealthChecker: SourceHealthCheckerType, @unchecked Sendable {
-
-    private let checkStarted: XCTestExpectation
-    private let lock = Lock()
-    private var pendingCompletion: (@Sendable (Bool) -> Void)?
-
-    init(checkStarted: XCTestExpectation) {
-        self.checkStarted = checkStarted
-    }
-
-    func checkHealth(ofSourceBaseURL _: URL, completion: @escaping @Sendable (Bool) -> Void) {
-        self.lock.perform {
-            self.pendingCompletion = completion
-        }
-        self.checkStarted.fulfill()
-    }
-
-    func complete(isHealthy: Bool) {
-        let completion = self.lock.perform {
-            let completion = self.pendingCompletion
-            self.pendingCompletion = nil
-            return completion
-        }
-        completion?(isHealthy)
-    }
-
-}
-
-/// A minimal `sources` topic store exposing API sources in order (priority = index), matching the
-/// backend topic shape.
-private final class APISourceTopicStore: RemoteConfigTopicStoreType {
-
-    private let urls: [String]
-
-    init(urls: [String]) {
-        self.urls = urls
-    }
-
-    func topic(_ topic: RemoteConfigTopic) -> RemoteConfiguration.ConfigTopic? {
-        guard topic == .sources else { return nil }
-        return ["api": RemoteConfiguration.ConfigItem(content: [
-            "sources": .array(self.urls.enumerated().map { priority, url in
-                .object([
-                    "url": .string(url),
-                    "priority": .int(priority),
-                    "weight": .int(1)
-                ])
-            })
-        ])]
-    }
-
 }

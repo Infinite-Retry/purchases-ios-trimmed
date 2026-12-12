@@ -19,71 +19,6 @@ import XCTest
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class StoreTransactionTests: StoreKitConfigTestCase {
 
-    func testSK1DetailsWrapCorrectly() async throws {
-        let product = MockSK1Product(mockProductIdentifier: Self.productID)
-        let payment = SKPayment(product: product)
-
-        let sk1Transaction = MockTransaction()
-        sk1Transaction.mockPayment = payment
-        sk1Transaction.mockTransactionDate = Date()
-        sk1Transaction.mockTransactionIdentifier = UUID().uuidString
-        sk1Transaction.mockState = .purchased
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-
-        expect(transaction.sk1Transaction) === sk1Transaction
-
-        expect(transaction.productIdentifier) == Self.productID
-        expect(transaction.purchaseDate) == sk1Transaction.mockTransactionDate
-        expect(transaction.transactionIdentifier) == sk1Transaction.mockTransactionIdentifier
-        expect(transaction.quantity) == payment.quantity
-        expect(transaction.storefront).to(beNil())
-        expect(transaction.hasKnownPurchaseDate) == true
-        expect(transaction.hasKnownTransactionIdentifier) == true
-        expect(transaction.environment).to(beNil())
-    }
-
-    func testSK1TransactionReturnsNilRevocationFields() async throws {
-        let product = MockSK1Product(mockProductIdentifier: Self.productID)
-        let payment = SKPayment(product: product)
-
-        let sk1Transaction = MockTransaction()
-        sk1Transaction.mockPayment = payment
-        sk1Transaction.mockTransactionDate = Date()
-        sk1Transaction.mockTransactionIdentifier = UUID().uuidString
-        sk1Transaction.mockState = .purchased
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-
-        expect(transaction.revocationDate).to(beNil())
-        expect(transaction.revocationReason).to(beNil())
-    }
-
-    func testSK1TransactionWithMissingDate() async throws {
-        let product = MockSK1Product(mockProductIdentifier: Self.productID)
-        let payment = SKPayment(product: product)
-
-        let sk1Transaction = MockTransaction()
-        sk1Transaction.mockPayment = payment
-        sk1Transaction.mockTransactionDate = Date()
-        sk1Transaction.mockTransactionIdentifier = UUID().uuidString
-        sk1Transaction.mockState = .failed
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-
-        expect(transaction.sk1Transaction) === sk1Transaction
-
-        expect(transaction.productIdentifier) == Self.productID
-        expect(transaction.purchaseDate) == Date(millisecondsSince1970: 0)
-        expect(transaction.transactionIdentifier) == sk1Transaction.mockTransactionIdentifier
-        expect(transaction.quantity) == payment.quantity
-        expect(transaction.storefront).to(beNil())
-        expect(transaction.hasKnownPurchaseDate) == false
-        expect(transaction.hasKnownTransactionIdentifier) == true
-        expect(transaction.jwsRepresentation).to(beNil())
-        expect(transaction.environment).to(beNil())
-    }
-
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testSK2DetailsWrapCorrectly() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
@@ -171,35 +106,6 @@ class StoreTransactionTests: StoreKitConfigTestCase {
         }
 
         fail("Switch should go through developerIssue case")
-    }
-
-    func testSk1TransactionDateBecomesAnInvalidDateIfNoDate() {
-        let sk1Transaction = MockTransaction()
-        sk1Transaction.mockTransactionDate = nil
-        sk1Transaction.mockPayment = SKPayment(product: MockSK1Product(mockProductIdentifier: ""))
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-        expect(transaction.purchaseDate.timeIntervalSince1970) == 0
-    }
-
-    func testSk1TransactionIdentifierBecomesARandomIDIfNoIdentifier() {
-        let product = MockSK1Product(mockProductIdentifier: "")
-        let payment = SKPayment(product: product)
-
-        let sk1Transaction = MockTransaction()
-        sk1Transaction.mockTransactionIdentifier = nil
-        sk1Transaction.mockPayment = payment
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-        expect(transaction.transactionIdentifier).toNot(beEmpty())
-        expect(transaction.hasKnownTransactionIdentifier) == false
-    }
-
-    func testSk1TransactionQuantityBecomes1IfNoPayment() {
-        let sk1Transaction = MockTransaction()
-
-        let transaction = StoreTransaction(sk1Transaction: sk1Transaction)
-        expect(transaction.quantity) == 1
     }
 
 }

@@ -18,33 +18,6 @@ import XCTest
 
 class PurchasesConfiguringTests: BasePurchasesTests {
 
-    func testSDKSettingsUpdatesPreferredLocalesAndRestoresDefaultWhenRemoved() {
-        self.systemInfo = MockSystemInfo(
-            finishTransactions: true,
-            preferredLocalesProvider: .mock(bundlePreferredLocale: "en", locales: ["zh-Hans"])
-        )
-        let settingsProvider = MockSDKSettingsConfigProvider()
-        self.initializePurchasesInstance(appUserId: Self.appUserID, sdkSettingsConfigProvider: settingsProvider)
-
-        expect(self.purchases.preferredLocales) == ["zh-Hans"]
-
-        settingsProvider.delegate?.sdkSettingsConfigProviderDidUpdate(
-            .mock(paywalls: .init(preferApplicationLocale: true))
-        )
-        expect(self.purchases.preferredLocales) == ["en", "zh-Hans"]
-
-        settingsProvider.delegate?.sdkSettingsConfigProviderDidUpdate(
-            .mock(paywalls: .init(preferApplicationLocale: false))
-        )
-        expect(self.purchases.preferredLocales) == ["zh-Hans"]
-
-        settingsProvider.delegate?.sdkSettingsConfigProviderDidUpdate(
-            .mock(paywalls: .init(preferApplicationLocale: true))
-        )
-        settingsProvider.delegate?.sdkSettingsConfigProviderDidUpdate(SDKSettings())
-        expect(self.purchases.preferredLocales) == ["zh-Hans"]
-    }
-
     func testIsAbleToBeInitialized() {
         self.setupPurchases()
         expect(self.purchases).toNot(beNil())
@@ -75,31 +48,6 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         systemInfo.stubbedStorefront = MockStorefront(countryCode: "USA")
 
         expect(environment.storeFrontCountryCode) == "USA"
-    }
-
-    func testRemoteConfigRefreshesDuringLifecycleCacheUpdatesByDefault() {
-        self.setupPurchases()
-
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount).toEventually(equal(1))
-
-        self.notificationCenter.fireNotifications()
-
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigIfStaleCount) == 1
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == 1
-    }
-
-    func testRemoteConfigIsNoOpInCustomEntitlementsComputationMode() {
-        self.systemInfo = MockSystemInfo(finishTransactions: true, customEntitlementsComputation: true)
-        self.systemInfo.stubbedRemoteConfigEnabled = true
-
-        self.initializePurchasesInstance(appUserId: Self.appUserID)
-
-        self.notificationCenter.fireNotifications()
-        self.purchases.logOut(completion: nil)
-        self.purchases.internalSwitchUser(to: "new-user")
-
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == 0
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigIfStaleCount) == 0
     }
 
     #if !os(watchOS)
@@ -425,50 +373,6 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         self.systemInfo.stubbedIsApplicationBackgrounded = false
         self.setupPurchases()
         await expect(self.backend.getCustomerInfoCallCount).toEventually(equal(1))
-    }
-
-    func testFirstInitializationFromBackgroundAndDefaultConfigurationDoesNotLogHealth() async {
-        self.systemInfo.stubbedIsApplicationBackgrounded = true
-        self.setupPurchases()
-        await expect(self.backend.healthReportRequests).toEventually(equal([]))
-    }
-
-    func testFirstInitializationFromForegroundAndDefaultConfigurationLogsHealth() async {
-        self.systemInfo.stubbedIsApplicationBackgrounded = false
-        self.setupPurchases()
-        await expect(self.backend.healthReportRequests).toEventually(equal([self.identityManager.currentAppUserID]))
-    }
-
-    func testFirstInitializationFromForegroundAndDefaultConfigurationWithNoAvailabilityDoesNotLogHealth() async {
-        self.systemInfo.stubbedIsApplicationBackgrounded = false
-        self.backend.overrideHealthReportAvailabilityResponse = HealthReportAvailability(reportLogs: false)
-        self.setupPurchases()
-        await expect(self.backend.healthReportAvailabilityRequests)
-            .toEventually(equal([identityManager.currentAppUserID]))
-        await expect(self.backend.healthReportRequests).toEventually(equal([]))
-    }
-
-    func testHealthCheckIsEnqueuedAfterCacheOperations() async {
-        self.systemInfo.stubbedIsApplicationBackgrounded = false
-        self.setupPurchases()
-
-        // healthReportAvailability should be the last operation enqueued,
-        // so once it's called, all cache operations must have already been called.
-        await expect(self.backend.healthReportAvailabilityRequests).toEventually(haveCount(1))
-
-        expect(self.backend.getCustomerInfoCallCount).to(beGreaterThan(0))
-        expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount).to(beGreaterThan(0))
-        expect(self.mockOfflineEntitlementsManager.invokedUpdateProductsEntitlementsCacheIfStaleCount)
-            .to(beGreaterThan(0))
-
-        // Verify getCustomerInfo was called before healthReportAvailability
-        let order = self.backend.callOrder
-        guard let customerInfoIndex = order.firstIndex(of: .getCustomerInfo),
-              let healthAvailabilityIndex = order.firstIndex(of: .healthReportAvailability) else {
-            fail("Expected both getCustomerInfo and healthReportAvailability to be called")
-            return
-        }
-        expect(customerInfoIndex).to(beLessThan(healthAvailabilityIndex))
     }
 
     func testFirstInitializationFromForegroundUpdatesCustomerInfoCacheIfUserDefaultsCacheStale() async {

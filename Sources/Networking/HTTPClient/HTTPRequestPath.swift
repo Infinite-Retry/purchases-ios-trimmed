@@ -227,6 +227,13 @@ extension HTTPRequest.Path {
                                         needsNonceForSigning: true,
                                         pathComponent: "subscribers/identify")
 
+    static let health = HTTPRequest.Path(name: "post_health",
+                                         authenticated: false,
+                                         etagBehavior: .ignore,
+                                         supportsSignatureVerification: true,
+                                         needsNonceForSigning: true,
+                                         pathComponent: "health")
+
     static func getCustomerInfo(appUserID: String) -> Self {
         HTTPRequest.Path(name: "get_customer",
                          etagBehavior: .send,

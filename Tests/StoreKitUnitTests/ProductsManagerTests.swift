@@ -66,12 +66,6 @@ class ProductsManagerTests: StoreKitConfigTestCase {
                 compoundProductIdentifier: compoundIdentifier
             ).description
         })
-        expect(self.logger.messages).toNot(containElementSatisfying { message in
-            message.level == .warn
-            && message.message == Strings.storeKit.sk1_does_not_support_billing_plans(
-                compoundProductIdentifier: compoundIdentifier
-            ).description
-        })
     }
 
     func testFetchProductsWithCompoundIdentifierWithBillingPlanDoesNotRequestProductOnUnsupportedOSVersions() throws {
@@ -101,20 +95,8 @@ class ProductsManagerTests: StoreKitConfigTestCase {
                 ),
                 level: .warn
             )
-            expect(self.logger.messages).toNot(containElementSatisfying { message in
-                message.level == .warn
-                    && message.message == Strings.storeKit.sk1_does_not_support_billing_plans(
-                        compoundProductIdentifier: compoundProductIdentifier
-                    ).description
-            })
         } else {
             // On iOS 14/15, the StoreKit 1 check happens first, so they'll see the SK1 warning log instead
-            self.logger.verifyMessageWasLogged(
-                Strings.storeKit.sk1_does_not_support_billing_plans(
-                    compoundProductIdentifier: compoundProductIdentifier
-                ).description,
-                level: .warn
-            )
             expect(self.logger.messages).toNot(containElementSatisfying { message in
                 message.level == .warn
                     && message.message == Strings.storeKit.sk2_billing_plans_are_unavailable_on_this_os_version(
@@ -236,7 +218,6 @@ class SK1ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
 
         self.mockDiagnosticsTracker = MockDiagnosticsTracker()
     }
-
 }
 // swiftlint:enable type_name
 
@@ -339,6 +320,5 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
         expect(params?.storeKitErrorDescription) == StoreKitError.unknown.trackingDescription
     }
     #endif
-
 }
 // swiftlint:enable type_name

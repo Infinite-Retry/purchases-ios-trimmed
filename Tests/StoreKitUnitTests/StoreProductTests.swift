@@ -19,20 +19,6 @@ import XCTest
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 class StoreProductTests: StoreKitConfigTestCase {
 
-    func testSK1DiscountWithNoLocale() throws {
-        let discount = MockSKProductDiscountWithNoPriceLocale()
-        discount.mockPrice = 2.0
-
-        let product = MockSK1Product(mockProductIdentifier: "product")
-        product.mockDiscount = discount
-
-        let storeProduct = StoreProduct(sk1Product: product)
-
-        let storeDiscount = try XCTUnwrap(storeProduct.discounts.onlyElement)
-        expect(storeDiscount.currencyCode).to(beNil())
-        expect(storeDiscount.localizedPriceString) == "$2.00"
-    }
-
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testSK2AndStoreProductDetailsAreEquivalent() async throws {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
@@ -315,15 +301,6 @@ class StoreProductTests: StoreKitConfigTestCase {
         expect(storeProduct.priceFormatter?.currencyCode) == "EUR"
     }
 
-    func testWarningLogWhenGettingSK1ProductType() {
-        let product = StoreProduct(sk1Product: .init())
-        self.logger.verifyMessageWasNotLogged(Strings.storeKit.sk1_no_known_product_type)
-
-        // Verify warning is only logged when calling method.
-        expect(product.productType) == .defaultType
-        self.logger.verifyMessageWasLogged(Strings.storeKit.sk1_no_known_product_type, level: .debug)
-    }
-
     func testPricePerPeriod() async throws {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
 
@@ -352,18 +329,10 @@ class StoreProductTests: StoreKitConfigTestCase {
         expect(storeProduct.localizedPricePerMonth) == "$17.33"
         expect(storeProduct.localizedPricePerYear) == "$208.04"
     }
-
 }
 
 @available(iOS 14.0, tvOS 14.0, macOS 11.0, watchOS 7.0, *)
 extension StoreProductTests {
-
-    func testIdReturnsProductIdentifierForSK1Product() {
-        let productIdentifier = "com.revenuecat.product"
-        let storeProduct = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: productIdentifier))
-
-        expect(storeProduct.id) == productIdentifier
-    }
 
     func testIdReturnsProductIdentifierForTestProductWithoutInstallmentsInfo() {
         let productIdentifier = "com.revenuecat.product"
@@ -534,7 +503,6 @@ extension StoreProductTests {
 
         expect(storeProduct.id) == productIdentifier
     }
-
 }
 
 // MARK: - Billing Plan Tests
@@ -675,5 +643,4 @@ private extension StoreProductTests {
             billingPlanType: billingPlanType
         )
     }
-
 }

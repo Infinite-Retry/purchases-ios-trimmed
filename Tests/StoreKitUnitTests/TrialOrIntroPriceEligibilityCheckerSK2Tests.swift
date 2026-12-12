@@ -100,42 +100,6 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
 
     @MainActor
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    func testAsyncProductRequestEscalatesStoreKitGroupTask() async throws {
-        try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let monthly = StoreProduct(sk2Product: try await self.fetchSk2Product())
-        self.mockProductsManager.stubbedProductsCompletionResult = .success([monthly])
-        let checker = self.makePriorityRecordingChecker()
-        let check = checker.check
-        defer { check.release() }
-        let caching = CachingTrialOrIntroPriceEligibilityChecker(checker: checker)
-        let warmup = Task.detached(priority: .background) {
-            await caching.checkEligibility(productIdentifiers: [monthly.id])
-        }
-        try await asyncWait { check.initialPriority.value != nil }
-        expect(check.initialPriority.value) == .background
-
-        let paywall = Task.detached(priority: .userInitiated) {
-            await caching.checkEligibility(productIdentifiers: [monthly.id])
-        }
-        try await asyncWait {
-            self.logger.messages.contains { $0.message.contains("Waiting for an in-flight intro eligibility") }
-        }
-        // Swift 5.9 added propagation through an already-waiting task: https://github.com/swiftlang/swift/pull/63019.
-        // Keep verifying sharing and delivery on older runtimes, which only escalate the directly awaited task.
-        if #available(iOS 17.0, tvOS 17.0, macOS 14.0, watchOS 10.0, *) {
-            try await asyncWait { check.currentPriority.value == .userInitiated }
-        }
-        self.logger.verifyMessageWasLogged("Waiting for an in-flight intro eligibility", expectedCount: 1)
-        expect(check.invocations.value) == 1
-        check.release()
-        let warmupResult = await warmup.value
-        let paywallResult = await paywall.value
-        expect(warmupResult[monthly.id]?.status) == .eligible
-        expect(paywallResult) == warmupResult
-    }
-
-    @MainActor
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func testDisjointProductRequestEscalatesExistingSubscriptionGroupTask() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
         let monthly = StoreProduct(sk2Product: try await self.fetchSk2Product())
@@ -162,7 +126,6 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
         }
         // Awaiting the handles here would donate the test's priority and could hide a broken join path.
         try await asyncWait { check.currentPriority.value == .userInitiated }
-        self.logger.verifyMessageWasNotLogged("Waiting for an in-flight intro eligibility")
         expect(check.invocations.value) == 1
         expect(self.mockProductsManager.invokedProductsParametersList) == [[monthly.id], [annual.id]]
 
@@ -195,10 +158,7 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
         for (product, receivedEligibility) in eligibilities {
             expect(receivedEligibility.status) == expected[product]
         }
-        self.logger.verifyMessageWasLogged("starting product lookup", level: .debug, expectedCount: 1)
         // Both subscriptions share a group, so StoreKit is checked once.
-        self.logger.verifyMessageWasLogged("eligible=true", level: .debug, expectedCount: 1)
-        self.logger.verifyMessageWasLogged("check finished in", level: .debug, expectedCount: 1)
     }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -222,51 +182,6 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
         for (product, receivedEligibility) in receivedEligibilities {
             expect(receivedEligibility.status) == expected[product]
         }
-    }
-
-    @MainActor
-    func testCachingWrapperDeliveryTimingExcludesProductLookup() async throws {
-        try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let clock = try XCTUnwrap(self.mockSystemInfo.clock as? TestClock)
-        let caching = CachingTrialOrIntroPriceEligibilityChecker(checker: self.trialOrIntroPriceEligibilityChecker)
-        self.mockOperationDispatcher.shouldHoldDispatchOnMainActorBlocks = true
-        self.mockProductsManager.stubbedProductsCompletionResult = .success([])
-        self.mockProductsManager.shouldDeferProductsCompletion = true
-        var productLookupCompleted = false
-        defer {
-            if !productLookupCompleted, self.mockProductsManager.deferredProductsRequestCount == 1 {
-                self.mockProductsManager.completeDeferredProductsRequest(at: 0)
-            }
-            self.mockOperationDispatcher.performHeldMainActorBlocks()
-        }
-        var receivedResult: [String: IntroEligibility]?
-
-        caching.checkEligibility(productIdentifiers: ["missing"]) {
-            expect(Thread.isMainThread).to(beTrue())
-            receivedResult = $0
-        }
-        try await asyncWait { self.mockProductsManager.deferredProductsRequestCount == 1 }
-        clock.advance(by: .seconds(5))
-        productLookupCompleted = true
-        self.mockProductsManager.completeDeferredProductsRequest(at: 0)
-
-        let heldBlocks = self.mockOperationDispatcher.heldMainActorBlocks
-        try await asyncWait(description: "Caching wrapper did not schedule callback delivery") {
-            heldBlocks.value.count == 1
-        }
-        expect(receivedResult).to(beNil())
-        self.logger.verifyMessageWasNotLogged("Delivering intro eligibility results")
-        clock.advance(by: .seconds(7))
-        clock.now = .distantPast
-        self.mockOperationDispatcher.performHeldMainActorBlocks()
-
-        expect(receivedResult?["missing"]?.status) == .unknown
-        expect(self.mockOperationDispatcher.pendingMainActorDispatches.value) == 0
-        self.logger.verifyMessageWasLogged("Delivering intro eligibility results", expectedCount: 1)
-        self.logger.verifyMessageWasLogged(
-            "Delivering intro eligibility results after 7.0s waiting for the main queue.",
-            level: .debug, expectedCount: 1
-        )
     }
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -412,7 +327,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
             caching.checkEligibility(product: monthly) { continuation.resume(returning: $0) }
         }
         expect(retried) == .eligible
-        self.logger.verifyMessageWasLogged("starting StoreKit check", expectedCount: 1)
     }
 
     @MainActor
@@ -459,7 +373,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
         let tracked = try self.mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value
         expect(tracked).to(haveCount(1))
         expect(tracked.first?.requestedProductIds) == [monthly.id]
-        self.logger.verifyMessageWasLogged("starting StoreKit check", expectedCount: 1)
     }
 
     @MainActor
@@ -487,7 +400,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
             caching.checkEligibility(product: annual) { continuation.resume(returning: $0) }
         }
         expect(retried) == .eligible
-        self.logger.verifyMessageWasLogged("starting StoreKit check", expectedCount: 1)
     }
 
     @MainActor
@@ -645,7 +557,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
         expect(after[annual.id]?.status) == .eligible
         expect(cached[monthly.id]?.status) == .eligible
     }
-
 }
 
 // MARK: - Diagnostics
@@ -766,7 +677,6 @@ private extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
             diagnosticsTracker: self.diagnosticsTracker, groupEligibilityCache: self.groupEligibilityCache
         )
     }
-
 }
 
 private final class PriorityRecordingSK2EligibilityChecker: TrialOrIntroPriceEligibilityChecker, @unchecked Sendable {
@@ -780,5 +690,4 @@ private final class PriorityRecordingSK2EligibilityChecker: TrialOrIntroPriceEli
     ) async throws -> [String: IntroEligibility] {
         return try await super.sk2CheckEligibility(productIdentifiers, checkSubscriptionGroup: self.check.call)
     }
-
 }

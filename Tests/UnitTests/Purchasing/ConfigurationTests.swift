@@ -35,37 +35,6 @@ class ConfigurationTests: TestCase {
         expect(Configuration.validateAndLog(apiKey: "swRTCezdEzjnJSxdexDNJfcfiFrMXwqZ")) == .legacy
     }
 
-    func testValidateAPIKeyWithTestStoreKey() {
-        expect(Configuration.validateAndLog(apiKey: "test_eg2t9g3098bgqqn")) == .simulatedStore
-    }
-
-    func testTestStoreKeyIsBlockedInReleaseByDefault() {
-        expect(Configuration.APIKeyValidationResult.simulatedStore
-            .shouldBlockSimulatedStoreAPIKeyInRelease(dangerousSettings: DangerousSettings())) == true
-    }
-
-    func testTestStoreKeyIsNotBlockedInReleaseWhenForceAllowTestStoreInReleaseBuilds() {
-        let settings = DangerousSettings(autoSyncPurchases: true, forceAllowTestStoreInReleaseBuilds: true)
-
-        expect(Configuration.APIKeyValidationResult.simulatedStore
-            .shouldBlockSimulatedStoreAPIKeyInRelease(dangerousSettings: settings)) == false
-    }
-
-    func testTestStoreKeyIsNotBlockedInReleaseWhenUIPreviewMode() {
-        let settings = DangerousSettings(uiPreviewMode: true)
-
-        expect(Configuration.APIKeyValidationResult.simulatedStore
-            .shouldBlockSimulatedStoreAPIKeyInRelease(dangerousSettings: settings)) == false
-    }
-
-    func testNonTestStoreKeysAreNotBlockedInRelease() {
-        let results: [Configuration.APIKeyValidationResult] = [.validApplePlatform, .otherPlatforms, .legacy]
-
-        for result in results {
-            expect(result.shouldBlockSimulatedStoreAPIKeyInRelease(dangerousSettings: DangerousSettings())) == false
-        }
-    }
-
     func testNoObserverModeWithStoreKit1() {
         let configuration = Configuration.Builder(withAPIKey: "test")
             .with(storeKitVersion: .storeKit1)
@@ -184,24 +153,6 @@ class ConfigurationTests: TestCase {
 
     func testStoreKitVersionUsesStoreKit1ByDefault() {
         let configuration = Configuration.Builder(withAPIKey: "test")
-            .build()
-
-        expect(configuration.storeKitVersion) == .default
-    }
-
-    @available(*, deprecated)
-    func testLegacyFlagSetsStoreKitVersionWhenStoreKit2Enabled() {
-        let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(usesStoreKit2IfAvailable: true)
-            .build()
-
-        expect(configuration.storeKitVersion) == .storeKit2
-    }
-
-    @available(*, deprecated)
-    func testLegacyFlagSetsStoreKitVersionWhenStoreKit1Enabled() {
-        let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(usesStoreKit2IfAvailable: false)
             .build()
 
         expect(configuration.storeKitVersion) == .default

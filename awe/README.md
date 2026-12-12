@@ -18,6 +18,8 @@ Baseline, untouched 5.105.0: `__TEXT` 6.65 MB, `__DATA_CONST` 0.28 MB, `__DATA` 
 | Paywalls, ads, web purchase redemption, customer center, events | 4.34 MB |
 | Diagnostics (hooks kept as no-ops) | 4.22 MB |
 | StoreKit 1, receipt fetching and local receipt parsing | 3.88 MB |
+| Virtual currencies, remote config, API source failover, health checks, web billing, Test Store | 3.35 MB |
+| Obsoletions, deprecated API, StoreKit 1 wrappers, debug and verbose logging | 3.13 MB |
 
 What the fork no longer does:
 
@@ -26,6 +28,13 @@ What the fork no longer does:
 - Intro eligibility comes from StoreKit 2 only, with no backend or receipt fallback.
 - macOS sandbox detection no longer reads the receipt's environment.
 - Offerings don't wait on remote config, paywall assets aren't warmed up, and no events or diagnostics are sent.
+- No virtual currencies, Web Billing, Test Store (`test_` API keys are rejected with an error log) or SDK health
+  check (`PurchasesDiagnostics`).
+- No remote config, so the API host can't be moved remotely (the built-in fallback hosts still apply) and remote SDK
+  settings are gone: an external purchase stops as not eligible instead of consulting a storefront allowlist.
+- Deprecated and obsoleted API is deleted, along with `sk1Product`, `sk1Transaction` and `sk1Discount`.
+- Promoted purchases arrive only through StoreKit 2 purchase intents (iOS 16.4+).
+- Nothing logs at debug or verbose. Tests that watched those lines to observe in-flight request sharing are deleted.
 
 ## Working on it
 

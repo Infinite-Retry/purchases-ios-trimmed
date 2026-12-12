@@ -36,7 +36,7 @@ class PurchasesWinBackOfferTests: BasePurchasesTests {
     func testEligibileWinBackOffersAsyncForwardsSuccess() async throws {
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "abc123"))
+        let product = StoreProduct.mock("abc123")
         self.mockWinBackOfferEligibilityCalculator.eligibleWinBackOffersResult = .success
 
         let eligibleWinBackOffers = try await self.purchases.eligibleWinBackOffers(forProduct: product)
@@ -50,7 +50,7 @@ class PurchasesWinBackOfferTests: BasePurchasesTests {
     func testEligibileWinBackOffersCallbackForwardsWinBackOffers() async throws {
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "abc123"))
+        let product = StoreProduct.mock("abc123")
         self.mockWinBackOfferEligibilityCalculator.eligibleWinBackOffersResult = .success
 
         let expectation = self.expectation(description: "Wait for eligibleWinBackOffers callback")
@@ -73,7 +73,7 @@ class PurchasesWinBackOfferTests: BasePurchasesTests {
     func testEligibileWinBackOffersAsyncForwardsErrors() async throws {
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "abc123"))
+        let product = StoreProduct.mock("abc123")
         self.mockWinBackOfferEligibilityCalculator.eligibleWinBackOffersResult = .error
 
         var error: Error?
@@ -90,7 +90,7 @@ class PurchasesWinBackOfferTests: BasePurchasesTests {
     func testEligibileWinBackOffersCallbackForwardsErrors() async throws {
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "abc123"))
+        let product = StoreProduct.mock("abc123")
         self.mockWinBackOfferEligibilityCalculator.eligibleWinBackOffersResult = .error
 
         let expectation = self.expectation(description: "Wait for eligibleWinBackOffers callback")
@@ -108,7 +108,7 @@ class PurchasesWinBackOfferTests: BasePurchasesTests {
     func testEligibileWinBackOffersCallbackCallsCallbackOnMainThread() async throws {
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        let product = StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "abc123"))
+        let product = StoreProduct.mock("abc123")
 
         let expectation = self.expectation(description: "Wait for eligibleWinBackOffers callback")
         self.purchases.eligibleWinBackOffers(forProduct: product) { _, _ in

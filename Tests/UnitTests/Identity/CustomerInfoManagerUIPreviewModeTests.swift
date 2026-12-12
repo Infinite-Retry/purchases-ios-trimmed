@@ -110,7 +110,7 @@ class CustomerInfoManagerUIPreviewModeTests: BaseCustomerInfoManagerTests {
 private extension CustomerInfoManagerUIPreviewModeTests {
 
     static func createTransaction() -> StoreTransaction {
-        return .init(sk1Transaction: MockTransaction())
+        return .init(MockStoreTransaction())
     }
 
 }

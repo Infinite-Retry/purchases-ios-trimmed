@@ -19,30 +19,6 @@ import XCTest
 
 class SubscriptionPeriodTests: TestCase {
 
-    func testFromSK1WorksCorrectly() throws {
-        guard #available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *) else {
-            throw XCTSkip("Required API is unavailable for this test")
-        }
-
-        var sk1Period = SKProductSubscriptionPeriod(numberOfUnits: 1, unit: .month)
-        var subscriptionPeriod = try XCTUnwrap(SubscriptionPeriod.from(sk1SubscriptionPeriod: sk1Period))
-
-        expect(subscriptionPeriod.value) == 1
-        expect(subscriptionPeriod.unit) == .month
-
-        sk1Period = SKProductSubscriptionPeriod(numberOfUnits: 3, unit: .year)
-        subscriptionPeriod = try XCTUnwrap(SubscriptionPeriod.from(sk1SubscriptionPeriod: sk1Period))
-
-        expect(subscriptionPeriod.value) == 3
-        expect(subscriptionPeriod.unit) == .year
-
-        sk1Period = SKProductSubscriptionPeriod(numberOfUnits: 5, unit: .week)
-        subscriptionPeriod = try XCTUnwrap(SubscriptionPeriod.from(sk1SubscriptionPeriod: sk1Period))
-
-        expect(subscriptionPeriod.value) == 5
-        expect(subscriptionPeriod.unit) == .week
-    }
-
     // Note: can't test creation from `StoreKit.Product.SubscriptionPeriod` because it has no public constructors.
 
     func testCodableRoundTrip() throws {
@@ -140,42 +116,6 @@ class SubscriptionPeriodTests: TestCase {
                 result
             ).to(beCloseTo(expected),
                  description: "\(test.price) / \(test.period.debugDescription)")
-        }
-    }
-
-    func testFromSK1PeriodNormalizes() throws {
-        guard #available(iOS 11.2, macOS 10.13.2, tvOS 11.2, watchOS 6.2, *) else {
-            throw XCTSkip("Required API is unavailable for this test")
-        }
-
-        let expectations: [(
-            inputValue: Int, inputUnit: SKProduct.PeriodUnit,
-            expectedValue: Int, expectedUnit: RevenueCat.SubscriptionPeriod.Unit
-        )] = [
-            // Test day simplification
-            (1, .day, 1, .day),
-            (7, .day, 1, .week),
-            (1, .month, 1, .month),
-            (12, .month, 1, .year)
-        ]
-
-        for expectation in expectations {
-            let sk1SubscriptionPeriod = SKProductSubscriptionPeriod(
-                numberOfUnits: expectation.inputValue,
-                unit: expectation.inputUnit
-            )
-            let normalizedPeriod = SubscriptionPeriod.from(sk1SubscriptionPeriod: sk1SubscriptionPeriod)
-            let expected = SubscriptionPeriod(
-                value: expectation.expectedValue,
-                unit: expectation.expectedUnit
-            )
-
-            expect(normalizedPeriod).to(
-                equal(expected),
-                description: """
-                    Expected \(sk1SubscriptionPeriod.testDescription) to become \(expected.debugDescription).
-                    """
-            )
         }
     }
 

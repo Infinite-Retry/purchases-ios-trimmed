@@ -18,13 +18,6 @@ import XCTest
 
 class PromotionalOfferTests: TestCase {
 
-    func testConversionFromAndToSKPaymentDiscount() throws {
-        let signedData: PromotionalOffer.SignedData = Self.randomOffer
-        let reencoded: PromotionalOffer.SignedData = .init(sk1PaymentDiscount: signedData.sk1PromotionalOffer)
-
-        expect(reencoded) == signedData
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     func testSK2PurchaseOption() throws {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()

@@ -99,7 +99,7 @@ extension OfferingsManagerTests {
             MockData.backendOfferingsContentsWithUnknownProducts
         )
         self.mockProductsManager.stubbedProductsCompletionResult = .success([
-            StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "monthly_freetrial"))
+            StoreProduct.mock("monthly_freetrial")
         ])
 
         // when
@@ -131,7 +131,7 @@ extension OfferingsManagerTests {
             MockData.backendOfferingsContentsWithUnknownProducts
         )
         self.mockProductsManager.stubbedProductsCompletionResult = .success([
-            StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "monthly_freetrial"))
+            StoreProduct.mock("monthly_freetrial")
         ])
 
         // when
@@ -292,37 +292,6 @@ extension OfferingsManagerTests {
         ]
             .joined(separator: " ")
         expect(error.message).to(contain("an App Store API key"))
-    }
-
-    func testOfferingsLogsErrorInformationIfBackendReturnsOfferingsWithNoPackagesForTestStoreApiKey() throws {
-        // given
-        self.mockSystemInfo.apiKeyValidationResult = .simulatedStore
-        self.mockOfferings.stubbedGetOfferingsCompletionResult =
-            .success(MockData.backendOfferingsContentsWothEmptyPackages)
-        self.mockOfferingsFactory.emptyOfferings = false
-
-        // when
-        let result = waitUntilValue { completed in
-            self.offeringsManager.offerings(appUserID: MockData.anyAppUserID) {
-                completed($0)
-            }
-        }
-
-        // then
-        expect(result).to(beFailure())
-
-        let error = try XCTUnwrap(logger.messages.filter { $0.level == .error }.first)
-
-        expect(error.message) == [
-            LogIntent.appleError.prefix,
-            "Error fetching offerings -",
-            OfferingsManager.Error.configurationError("", underlyingError: nil).localizedDescription +
-            "\n" + Strings.offering.configuration_error_no_products_for_offering(
-                apiKeyValidationResult: .simulatedStore
-            ).description
-        ]
-            .joined(separator: " ")
-        expect(error.message).to(contain("a Test Store API key"))
     }
 
     func testOfferingsLogsErrorInformationIfBackendReturnsOfferingsWithNoPackagesForLegacyApiKey() throws {
@@ -979,9 +948,7 @@ private extension OfferingsManagerTests {
                                 .init(
                                     identifier: package.identifier,
                                     packageType: Package.packageType(from: package.identifier),
-                                    storeProduct: StoreProduct(sk1Product: MockSK1Product(
-                                        mockProductIdentifier: package.platformProductIdentifier
-                                    )),
+                                    storeProduct: StoreProduct.mock(package.platformProductIdentifier),
                                     offeringIdentifier: offering.identifier,
                                     webCheckoutUrl: nil
                                 )
@@ -1004,18 +971,6 @@ private extension OfferingsManagerTests {
 // MARK: - Remote config integration
 
 extension OfferingsManagerTests {
-
-    func testGetOfferingsDeliversImmediatelyWhenRemoteConfigManagerIsNil() {
-        // The default `offeringsManager` is built without a remote config manager (workflows
-        // disabled), so offerings delivery must be unchanged.
-        self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)
-
-        let result = waitUntilValue { completed in
-            self.offeringsManager.offerings(appUserID: MockData.anyAppUserID) { completed($0) }
-        }
-
-        expect(result).to(beSuccess())
-    }
 
     func testGetOfferingsUsesLightweightResponse() {
         self.mockOfferings.stubbedGetOfferingsCompletionResult = .success(MockData.anyBackendOfferingsContents)

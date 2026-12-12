@@ -21,7 +21,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var mockProductsManager: MockProductsManager!
     let mockBackend = MockBackend()
     let mockPaymentQueueWrapper = MockPaymentQueueWrapper()
-    let mockSimulatedStorePurchaseHandler = MockSimulatedStorePurchaseHandler()
     let mockNotificationCenter = MockNotificationCenter()
     var userDefaults: UserDefaults! = nil
     let mockOfferingsFactory = MockOfferingsFactory()
@@ -37,7 +36,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var mockAttributionFetcher: MockAttributionFetcher!
     var mockAttributionPoster: AttributionPoster!
     var mockOperationDispatcher: MockOperationDispatcher!
-    var mockVirtualCurrencyManager: MockVirtualCurrencyManager!
     var transactionPoster: TransactionPoster!
 
     // swiftlint:disable:next weak_delegate
@@ -92,7 +90,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
                                                        systemInfo: systemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
 
-        self.mockVirtualCurrencyManager = MockVirtualCurrencyManager()
         let platformInfo = Purchases.PlatformInfo(flavor: "iOS", version: "3.2.1")
         let systemInfoAttribution = MockSystemInfo(platformInfo: platformInfo,
                                                    finishTransactions: true)
@@ -176,7 +173,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
         let purchasesOrchestrator = PurchasesOrchestrator(
             productsManager: self.mockProductsManager,
             paymentQueueWrapper: self.paymentQueueWrapper,
-            simulatedStorePurchaseHandler: self.mockSimulatedStorePurchaseHandler,
             systemInfo: self.systemInfo,
             subscriberAttributes: attributes,
             operationDispatcher: self.mockOperationDispatcher,
@@ -202,10 +198,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
             diagnosticsTracker: nil,
             groupEligibilityCache: .init()
         )
-        let healthManager = SDKHealthManager(
-            backend: self.mockBackend,
-            identityManager: self.mockIdentityManager
-        )
         let transactionMetadataSyncHelper = TransactionMetadataSyncHelper(
             customerInfoManager: customerInfoManager,
             attribution: attributes,
@@ -230,10 +222,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
                               customerInfoManager: customerInfoManager,
                               productsManager: mockProductsManager,
                               offeringsManager: mockOfferingsManager,
-                              remoteConfigManager: NoOpRemoteConfigManager(),
-                              sdkSettingsConfigProvider: SDKSettingsConfigProvider(
-                                manager: NoOpRemoteConfigManager()
-                              ),
                               offlineEntitlementsManager: mockOfflineEntitlementsManager,
                               purchasesOrchestrator: purchasesOrchestrator,
                               purchasedProductsFetcher: mockPurchasedProductsFetcher,
@@ -242,8 +230,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
                               ),
                               storeMessagesHelper: self.mockStoreMessagesHelper,
                               diagnosticsTracker: nil,
-                              virtualCurrencyManager: self.mockVirtualCurrencyManager,
-                              healthManager: healthManager,
                               transactionMetadataSyncHelper: transactionMetadataSyncHelper,
                               currentConfiguration: nil
         )

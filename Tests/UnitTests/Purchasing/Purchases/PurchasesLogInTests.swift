@@ -45,23 +45,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         expect(self.identityManager.invokedLogInParametersList) == [Self.appUserID]
     }
 
-    func testLogInTrimsAppUserIDForIdentityAndRemoteConfigRefresh() {
-        self.systemInfo.stubbedRemoteConfigEnabled = true
-        Purchases.clearSingleton()
-        self.initializePurchasesInstance(appUserId: nil)
-        self.identityManager.mockLogInResult = .success((Self.mockLoggedInInfo, true))
-        let baselineRefreshCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
-
-        waitUntil { completed in
-            self.purchases.logIn("  \(Self.appUserID)  ") { _, _, _ in
-                completed()
-            }
-        }
-
-        expect(self.identityManager.invokedLogInParametersList) == [Self.appUserID]
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRefreshCount + 1
-    }
-
     func testLogInWithCurrentAppUserIDDoesNotUpdateCaches() {
         expect(self.backend.getCustomerInfoCallCount).toEventually(equal(1))
         // the mock now reports `appUserID` as the current user
@@ -69,7 +52,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         self.identityManager.mockLogInResult = .success((Self.mockLoggedInInfo, false))
 
         let baselineOfferingsCount = self.mockOfferingsManager.invokedUpdateOfferingsCacheCount
-        let baselineRemoteConfigCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
 
         let result = waitUntilValue { completed in
             self.purchases.logIn(Self.appUserID) { customerInfo, created, error in
@@ -82,7 +64,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         expect(self.identityManager.invokedLogInParametersList) == [Self.appUserID]
         expect(self.backend.getCustomerInfoCallCount) == 1
         expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount) == baselineOfferingsCount
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRemoteConfigCount
     }
 
     func testLogInWithUntrimmedCurrentAppUserIDDoesNotUpdateCaches() {
@@ -92,7 +73,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         self.identityManager.mockLogInResult = .success((Self.mockLoggedInInfo, false))
 
         let baselineOfferingsCount = self.mockOfferingsManager.invokedUpdateOfferingsCacheCount
-        let baselineRemoteConfigCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
 
         waitUntil { completed in
             self.purchases.logIn("  \(Self.appUserID)  ") { _, _, _ in
@@ -103,7 +83,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         expect(self.identityManager.invokedLogInParametersList) == [Self.appUserID]
         expect(self.backend.getCustomerInfoCallCount) == 1
         expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount) == baselineOfferingsCount
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRemoteConfigCount
     }
 
     func testLogInWithFailure() {
@@ -123,7 +102,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
     }
 
     func testLogOutWithSuccess() {
-        self.systemInfo.stubbedRemoteConfigEnabled = true
         self.systemInfo.stubbedIsApplicationBackgrounded = true
         Purchases.clearSingleton()
         self.initializePurchasesInstance(appUserId: Self.appUserID)
@@ -131,7 +109,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         self.backend.overrideCustomerInfoResult = .success(Self.mockLoggedOutInfo)
 
         expect(self.backend.getCustomerInfoCallCount).toEventually(equal(1))
-        let baselineRemoteConfigRefreshCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
 
         let result = waitUntilValue { completed in
             self.purchases.logOut { customerInfo, error in
@@ -144,8 +121,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
 
         expect(self.backend.getCustomerInfoCallCount) == 2
         expect(self.identityManager.invokedLogOutCount) == 1
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRemoteConfigRefreshCount + 1
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigParametersList.last?.isAppBackgrounded) == true
     }
 
     func testLogOutWithFailure() {
@@ -198,19 +173,6 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount) == baselineOfferingsCallCount + 1
     }
 
-    func testSwitchUserRefreshesRemoteConfigWhenEnabled() {
-        self.systemInfo.stubbedRemoteConfigEnabled = true
-        self.systemInfo.stubbedIsApplicationBackgrounded = true
-        Purchases.clearSingleton()
-        self.initializePurchasesInstance(appUserId: "old-test-user-id")
-        let baselineRefreshCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
-
-        self.purchases.internalSwitchUser(to: "test-user-id")
-
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRefreshCount + 1
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigParametersList.last?.isAppBackgrounded) == true
-    }
-
     func testSwitchUserNoOpIfAppUserIDIsSameAsCurrent() {
         self.systemInfo = MockSystemInfo(finishTransactions: true, customEntitlementsComputation: true)
         Purchases.clearSingleton()
@@ -226,13 +188,10 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount) == baselineOfferingsCallCount
     }
 
-    // MARK: - Update offerings cache
-
     func testLogInUpdatesOfferingsCache() throws {
         let isAppBackgrounded: Bool = .random()
 
         self.systemInfo.stubbedIsApplicationBackgrounded = isAppBackgrounded
-        self.systemInfo.stubbedRemoteConfigEnabled = true
         Purchases.clearSingleton()
         self.initializePurchasesInstance(appUserId: nil)
 
@@ -253,18 +212,14 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         let parameters = try XCTUnwrap(self.mockOfferingsManager.invokedUpdateOfferingsCacheParameters)
         expect(parameters.appUserID) == Self.mockLoggedInInfo.originalAppUserId
         expect(parameters.isAppBackgrounded) == isAppBackgrounded
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigParametersList.last?.isAppBackgrounded) ==
-            isAppBackgrounded
     }
 
     func testLogInFailureDoesNotUpdateOfferingsCache() {
-        self.systemInfo.stubbedRemoteConfigEnabled = true
         Purchases.clearSingleton()
         self.initializePurchasesInstance(appUserId: nil)
         self.identityManager.mockLogInResult = .failure(.networkError(.offlineConnection()))
 
         let baselineOfferingsCallCount = self.mockOfferingsManager.invokedUpdateOfferingsCacheCount
-        let baselineRemoteConfigRefreshCount = self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount
 
         waitUntil { completed in
             self.purchases.logIn(Self.appUserID) { _, _, _ in
@@ -273,8 +228,9 @@ class PurchasesLogInTests: BasePurchasesLogInTests {
         }
 
         expect(self.mockOfferingsManager.invokedUpdateOfferingsCacheCount) == baselineOfferingsCallCount
-        expect(self.mockRemoteConfigManager.invokedRefreshRemoteConfigCount) == baselineRemoteConfigRefreshCount
     }
+
+    // MARK: - Update offerings cache
 
     // MARK: - StaticString appUserID
 

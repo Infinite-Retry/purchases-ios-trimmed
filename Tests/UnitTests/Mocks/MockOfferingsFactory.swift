@@ -36,8 +36,8 @@ class MockOfferingsFactory: OfferingsFactory {
             return nil
         }
 
-        let product = MockSK1Product(mockProductIdentifier: "monthly_freetrial")
-        let storeProduct = SK1StoreProduct(sk1Product: product)
+        let product = StoreProduct.mock("monthly_freetrial")
+        let storeProduct = product
 
         return Offerings(
             offerings: [

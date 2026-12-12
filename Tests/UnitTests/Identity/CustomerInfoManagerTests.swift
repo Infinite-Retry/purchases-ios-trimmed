@@ -623,8 +623,6 @@ class CustomerInfoManagerTests: BaseCustomerInfoManagerTests {
         expect(self.mockDeviceCache.cacheCustomerInfoCount) == 0
         expect(self.mockDeviceCache.invokedClearCustomerInfoCache) == true
         expect(info.originalSource) == .offlineEntitlements
-
-        self.logger.verifyMessageWasLogged(Strings.customerInfo.not_caching_offline_customer_info, level: .debug)
     }
 
     func testCacheCustomerInfoSendsToDelegateIfChanged() {
@@ -1002,7 +1000,6 @@ class CustomerInfoManagerTests: BaseCustomerInfoManagerTests {
         expect(cachedLoadShedderInfo?.isLoadedFromCache).to(beTrue())
         expect(cachedLoadShedderInfo?.originalSource) == .loadShedder
     }
-
 }
 
 private extension CustomerInfoManagerTests {
@@ -1087,7 +1084,6 @@ private extension CustomerInfoManagerTests {
             ] as [String: Any]
         ])
     }
-
 }
 
 class CustomerInfoManagerGetCustomerInfoTests: BaseCustomerInfoManagerTests {
@@ -1396,7 +1392,6 @@ class CustomerInfoManagerGetCustomerInfoTests: BaseCustomerInfoManagerTests {
         self.customerInfoManager.cache(customerInfo: .emptyInfo, appUserID: Self.appUserID)
         self.wait(for: [expectation], timeout: 1)
     }
-
 }
 
 private final class MainActorSystemInfo: MockSystemInfo {
@@ -1406,7 +1401,6 @@ private final class MainActorSystemInfo: MockSystemInfo {
             completion(false)
         }
     }
-
 }
 
 extension MainActorSystemInfo: @unchecked Sendable {}
@@ -1423,7 +1417,6 @@ private final class MainThreadRecordingDeviceCache: MockDeviceCache {
         self.readsWereOnMainThread.modify { $0.append(Thread.isMainThread) }
         return super.cachedCustomerInfoData(appUserID: appUserID)
     }
-
 }
 
 extension MainThreadRecordingDeviceCache: @unchecked Sendable {}
@@ -1465,7 +1458,6 @@ class CustomerInfoVerificationTrackingTests: BaseCustomerInfoManagerTests {
         self.customerInfoManager.cache(customerInfo: self.mockCustomerInfo, appUserID: "myUser")
         expect(self.mockDiagnosticsTracker.trackedCustomerInfo.value.count).toEventually(equal(0))
     }
-
 }
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -1955,9 +1947,8 @@ class GetCustomerInfoTrackingTests: BaseCustomerInfoManagerTests {
 private extension GetCustomerInfoTrackingTests {
 
     static func createTransaction() -> StoreTransaction {
-        return .init(sk1Transaction: MockTransaction())
+        return .init(MockStoreTransaction())
     }
-
 }
 
 // swiftlint:disable:next type_name
@@ -2061,7 +2052,6 @@ class CustomerInfoManagerSubscriberAttributesTests: BaseCustomerInfoManagerTests
             "band": Self.attribute("band", "Rush", synced: true, at: Self.remoteSetTime)
         ]
     }
-
 }
 
 private extension CustomerInfoManagerSubscriberAttributesTests {
@@ -2083,7 +2073,6 @@ private extension CustomerInfoManagerSubscriberAttributesTests {
     static func attribute(_ key: String, _ value: String, synced: Bool, at setTime: Date) -> SubscriberAttribute {
         return SubscriberAttribute(withKey: key, value: value, isSynced: synced, setTime: setTime)
     }
-
 }
 
 // swiftlint:disable:next type_name
@@ -2139,7 +2128,6 @@ class PromotionalEntitlementExpirationSchedulerTests: TestCase {
         let maxSleepInterval = PromotionalEntitlementExpirationScheduler.maxSleepInterval.seconds
         expect(sleeper.seconds.value).toEventually(equal([maxSleepInterval]))
     }
-
 }
 
 private extension PromotionalEntitlementExpirationSchedulerTests {
@@ -2163,5 +2151,4 @@ private extension PromotionalEntitlementExpirationSchedulerTests {
                                                          expirationDate: expirationDate,
                                                          store: store)
     }
-
 }

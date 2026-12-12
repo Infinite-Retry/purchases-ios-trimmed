@@ -94,7 +94,7 @@ class PurchasesGetProductsTests: BasePurchasesTests {
         let productIdentifiers = ["com.product.id1", "com.product.id2", "com.product.id3"]
 
         self.mockProductsManager.stubbedProductsCompletionResult = .success(
-            Set([StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "com.product.id2"))])
+            Set([StoreProduct.mock("com.product.id2")])
         )
 
         _ = waitUntilValue { completed in
@@ -151,27 +151,27 @@ class PurchasesGetProductsTests: BasePurchasesTests {
         let packages: [Package] = [
             .init(identifier: "package1",
                   packageType: .weekly,
-                  storeProduct: .init(sk1Product: MockSK1Product(mockProductIdentifier: "product1")),
+                  storeProduct: .mock("product1"),
                   offeringIdentifier: "offering",
                   webCheckoutUrl: nil),
             .init(identifier: "package2",
                   packageType: .monthly,
-                  storeProduct: .init(sk1Product: MockSK1Product(mockProductIdentifier: "product2")),
+                  storeProduct: .mock("product2"),
                   offeringIdentifier: "offering",
                   webCheckoutUrl: nil),
             .init(identifier: "package3",
                   packageType: .annual,
-                  storeProduct: .init(sk1Product: MockSK1Product(mockProductIdentifier: "product3")),
+                  storeProduct: .mock("product3"),
                   offeringIdentifier: "offering",
                   webCheckoutUrl: nil),
             .init(identifier: "package4",
                   packageType: .annual,
-                  storeProduct: .init(sk1Product: MockSK1Product(mockProductIdentifier: "product4")),
+                  storeProduct: .mock("product4"),
                   offeringIdentifier: "offering",
                   webCheckoutUrl: nil),
             .init(identifier: "package5",
                   packageType: .annual,
-                  storeProduct: .init(sk1Product: MockSK1Product(mockProductIdentifier: "product1")),
+                  storeProduct: .mock("product1"),
                   offeringIdentifier: "offering",
                   webCheckoutUrl: nil)
         ]

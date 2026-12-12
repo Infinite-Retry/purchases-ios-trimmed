@@ -144,13 +144,13 @@ class TransactionPosterTests: TestCase {
     // MARK: - postReceiptFromSyncedSK2Transaction tests
 
     func testPostReceiptFromSyncedSK2TransactionWithSuccessfulReceipt() throws {
-        let product = MockSK1Product(mockProductIdentifier: "product")
+        let product = StoreProduct.mock("product")
         let transactionData = PurchasedTransactionData()
         let appTransactionJWS = "test_app_transaction_jws"
         let receiptData = "mock receipt".asData
         let receipt: EncodedAppleReceipt = .receipt(receiptData)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
 
         let result = try self.postReceiptFromSyncedSK2Transaction(
@@ -176,12 +176,12 @@ class TransactionPosterTests: TestCase {
         let jwsRepresentation = UUID().uuidString
         self.mockTransaction = MockStoreTransaction(jwsRepresentation: jwsRepresentation)
 
-        let product = MockSK1Product(mockProductIdentifier: "product")
+        let product = StoreProduct.mock("product")
         let transactionData = PurchasedTransactionData()
         let appTransactionJWS = "test_app_transaction_jws"
         let receipt: EncodedAppleReceipt = .jws(jwsRepresentation)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
 
         let result = try self.postReceiptFromSyncedSK2Transaction(
@@ -201,7 +201,7 @@ class TransactionPosterTests: TestCase {
     }
 
     func testPostReceiptFromSyncedSK2TransactionUsesStoredMetadata() throws {
-        let product = MockSK1Product(mockProductIdentifier: "original_product")
+        let product = StoreProduct.mock("original_product")
         let storedProductData = ProductRequestData(
             productIdentifier: "stored_product",
             paymentMode: nil,
@@ -244,7 +244,7 @@ class TransactionPosterTests: TestCase {
         let receiptData = "mock receipt".asData
         let receipt: EncodedAppleReceipt = .receipt(receiptData)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
 
         let result = try self.postReceiptFromSyncedSK2Transaction(
@@ -274,7 +274,7 @@ class TransactionPosterTests: TestCase {
     }
 
     func testPostReceiptFromSyncedSK2TransactionClearsMetadataOnSuccess() throws {
-        let product = MockSK1Product(mockProductIdentifier: "product")
+        let product = StoreProduct.mock("product")
         let storedMetadata = LocalTransactionMetadata(
             transactionId: self.mockTransaction.transactionIdentifier,
             productData: ProductRequestData(
@@ -306,7 +306,7 @@ class TransactionPosterTests: TestCase {
         let receiptData = "mock receipt".asData
         let receipt: EncodedAppleReceipt = .receipt(receiptData)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
 
         let result = try self.postReceiptFromSyncedSK2Transaction(
@@ -324,12 +324,12 @@ class TransactionPosterTests: TestCase {
     }
 
     func testPostReceiptFromSyncedSK2TransactionDoesNotFinishTransaction() throws {
-        let product = MockSK1Product(mockProductIdentifier: "product")
+        let product = StoreProduct.mock("product")
         let transactionData = PurchasedTransactionData()
         let receiptData = "mock receipt".asData
         let receipt: EncodedAppleReceipt = .receipt(receiptData)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
         self.backend.stubbedPostReceiptResult = .success(Self.mockCustomerInfo)
 
         let result = try self.postReceiptFromSyncedSK2Transaction(
@@ -345,12 +345,12 @@ class TransactionPosterTests: TestCase {
     }
 
     func testPostReceiptFromSyncedSK2TransactionDoesNotFinishTransactionOnFinishableError() throws {
-        let product = MockSK1Product(mockProductIdentifier: "product")
+        let product = StoreProduct.mock("product")
         let transactionData = PurchasedTransactionData()
         let receiptData = "mock receipt".asData
         let receipt: EncodedAppleReceipt = .receipt(receiptData)
 
-        self.productsManager.stubbedProductsCompletionResult = .success([StoreProduct(sk1Product: product)])
+        self.productsManager.stubbedProductsCompletionResult = .success([product])
 
         // Create a finishable error (4xx client error)
         let error: NetworkError = .errorResponse(

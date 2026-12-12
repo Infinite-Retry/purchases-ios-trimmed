@@ -47,7 +47,6 @@ class StoreKit2TransactionListenerBaseTests: StoreKitConfigTestCase {
                               diagnosticsTracker: self.mockDiagnosticsTracker,
                               updates: try await self.updates)
     }
-
 }
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -199,7 +198,6 @@ class StoreKit2TransactionListenerTests: StoreKit2TransactionListenerBaseTests {
             expect(error).to(matchError(ErrorCode.paymentPendingError))
         }
     }
-
 }
 
 // MARK: - Transaction.updates tests
@@ -253,10 +251,6 @@ class StoreKit2TransactionListenerTransactionUpdatesTests: StoreKit2TransactionL
             .to(containElementSatisfying { transaction in
                 transaction.productIdentifier == Self.productID
             })
-
-        self.logger.verifyMessageWasLogged(Strings.purchase.sk2_transactions_update_received_transaction(
-            productID: Self.productID
-        ))
     }
 
 }
@@ -320,7 +314,6 @@ class StoreKit2TransactionListenerCustomStreamTests: StoreKit2TransactionListene
 
         expect(self.delegate.receivedConcurrentRequest) == true
     }
-
 }
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
@@ -369,7 +362,6 @@ private extension StoreKit2TransactionListenerBaseTests {
             delegate.invokedTransactionUpdated == true
         }
     }
-
 }
 
 // MARK: - Diagnostics tests
@@ -454,5 +446,4 @@ class StoreKit2TransactionListenerDiagnosticsTests: StoreKit2TransactionListener
         }
         #endif
     }
-
 }

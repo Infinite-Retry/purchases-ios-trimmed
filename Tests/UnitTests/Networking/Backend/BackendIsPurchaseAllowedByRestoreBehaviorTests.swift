@@ -165,11 +165,6 @@ final class BackendIsPurchaseAllowedByRestoreBehaviorTests: BaseBackendTests {
 
         expect(self.httpClient.calls).toEventually(haveCount(1))
         expect(self.httpClient.calls).toNever(haveCount(2))
-
-        self.logger.verifyMessageWasLogged(
-            "Network operation '\(PostIsPurchaseAllowedByRestoreBehaviorOperation.self)' found with the same cache key",
-            level: .debug
-        )
     }
 
     // MARK: - Empty User ID Tests
@@ -194,7 +189,6 @@ final class BackendIsPurchaseAllowedByRestoreBehaviorTests: BaseBackendTests {
         expect(result).to(beFailure())
         expect(result?.error) == .missingTransactionJWS()
     }
-
 }
 
     private extension BackendIsPurchaseAllowedByRestoreBehaviorTests {
@@ -221,5 +215,4 @@ final class BackendIsPurchaseAllowedByRestoreBehaviorTests: BaseBackendTests {
     static let blockedTransferResponse: [String: Any] = [
         "is_purchase_allowed_by_restore_behavior": false
     ]
-
 }

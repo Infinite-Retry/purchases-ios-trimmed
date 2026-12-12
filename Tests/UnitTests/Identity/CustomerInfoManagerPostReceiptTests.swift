@@ -150,11 +150,6 @@ class CustomerInfoManagerPostReceiptTests: BaseCustomerInfoManagerTests {
 
         expect(self.mockTransactionPoster.allHandledTransactions).to(contain(transactionToPost))
 
-        self.logger.verifyMessageWasLogged(
-            Strings.customerInfo.posting_transactions_in_lieu_of_fetching_customerinfo(transactions),
-            level: .debug
-        )
-
         try await asyncWait(
             description: "The rest of transactions should be posted asynchronously"
         ) { [poster = self.mockTransactionPoster!] in
@@ -213,25 +208,18 @@ class CustomerInfoManagerPostReceiptTests: BaseCustomerInfoManagerTests {
         expect(self.mockBackend.invokedGetSubscriberData) == false
         expect(self.mockTransactionPoster.invokedHandlePurchasedTransaction.value) == true
 
-        self.logger.verifyMessageWasLogged(
-            Strings.customerInfo.posting_transactions_in_lieu_of_fetching_customerinfo(transactions),
-            level: .debug
-        )
-
         try await asyncWait { [poster = self.mockTransactionPoster!] in
             poster.allHandledTransactions == Set(transactions)
         }
     }
-
 }
 
 @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
 private extension CustomerInfoManagerPostReceiptTests {
 
     static func createTransaction() -> StoreTransaction {
-        return .init(sk1Transaction: MockTransaction())
+        return .init(MockStoreTransaction())
     }
 
     static let userID: String = "user"
-
 }

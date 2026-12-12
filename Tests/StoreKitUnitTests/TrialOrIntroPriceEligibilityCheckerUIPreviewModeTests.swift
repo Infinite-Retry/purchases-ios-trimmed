@@ -73,7 +73,6 @@ class TrialOrIntroPriceEligibilityCheckerUIPreviewModeTests: StoreKitConfigTestC
             expect(result["product_id"]?.status) == .unknown
         }
         expect(self.mockProductsManager.invokedProductsCount) == 0
-        self.logger.verifyMessageWasNotLogged("starting StoreKit check")
     }
 
 }

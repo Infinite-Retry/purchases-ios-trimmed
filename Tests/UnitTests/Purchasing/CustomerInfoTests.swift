@@ -163,25 +163,6 @@ class BasicCustomerInfoTests: TestCase {
         expect(transaction.storeTransactionIdentifier) == "340001090153249"
     }
 
-    @available(*, deprecated) // Ignore deprecation warnings
-    func testNonSubscriptionTransactions() throws {
-        let nonConsumables = self.customerInfo.nonSubscriptionTransactions
-        expect(nonConsumables).to(haveCount(1))
-
-        let transaction = try XCTUnwrap(nonConsumables.first)
-        expect(transaction.productIdentifier) == "onetime_purchase"
-        expect(transaction.purchaseDate) == ISO8601DateFormatter.default.date(from: "1990-08-30T02:40:36Z")
-        expect(transaction.transactionIdentifier) == "d6c007ba74"
-    }
-
-    @available(*, deprecated) // Ignore deprecation warnings
-    func testDeprecatedParsesOtherPurchases() {
-        let nonConsumables = self.customerInfo.nonConsumablePurchases
-
-        expect(nonConsumables).to(haveCount(1))
-        expect(nonConsumables).to(contain(["onetime_purchase"]))
-    }
-
     func testOriginalApplicationVersionNilIfNotPresent() throws {
         let customerInfo = try CustomerInfo(data: [
             "request_date": "2019-08-16T10:30:42Z",

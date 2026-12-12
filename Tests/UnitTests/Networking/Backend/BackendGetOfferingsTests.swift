@@ -111,11 +111,6 @@ class BackendGetOfferingsTests: BaseBackendTests {
         self.offerings.getOfferings(appUserID: Self.userID, isAppBackgrounded: false) { _ in }
 
         expect(self.httpClient.calls).toEventually(haveCount(1))
-
-        self.logger.verifyMessageWasLogged(
-            "Network operation '\(GetOfferingsOperation.self)' found with the same cache key",
-            level: .debug
-        )
     }
 
     func testGetEntitlementsDoesntCacheForMultipleUserID() {
@@ -304,7 +299,6 @@ class BackendGetOfferingsTests: BaseBackendTests {
 
         expect(receivedError) == .missingAppUserID()
     }
-
 }
 
 private extension BackendGetOfferingsTests {
@@ -333,5 +327,4 @@ private extension BackendGetOfferingsTests {
         ],
         "current_offering_id": "offering_a"
     ]
-
 }

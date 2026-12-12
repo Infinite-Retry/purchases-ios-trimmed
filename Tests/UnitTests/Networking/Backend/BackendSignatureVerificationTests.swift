@@ -27,32 +27,4 @@ class BackendSignatureVerificationTests: BaseBackendTests {
         super.createClient(#file)
     }
 
-    func testRequestContainsSignatureHeader() throws {
-        self.httpClient.mock(
-            requestPath: .health,
-            response: .init(statusCode: .success, verificationResult: .verified)
-        )
-
-        let error = waitUntilValue { completed in
-            self.internalAPI.healthRequest(signatureVerification: true, completion: completed)
-        }
-
-        expect(error).to(beNil())
-    }
-
-    func testRequestFailsIfSignatureVerificationFails() throws {
-        let expectedError: NetworkError = .signatureVerificationFailed(path: HTTPRequest.Path.health, code: .success)
-
-        self.httpClient.mock(
-            requestPath: .health,
-            response: .init(error: expectedError)
-        )
-
-        let error = waitUntilValue { completed in
-            self.internalAPI.healthRequest(signatureVerification: true, completion: completed)
-        }
-
-        expect(error).to(matchError(BackendError.networkError(expectedError)))
-    }
-
 }

@@ -28,15 +28,6 @@ class PriceFormatterProviderTests: StoreKitConfigTestCase {
         self.priceFormatterProvider = PriceFormatterProvider()
     }
 
-    func testReturnsCachedPriceFormatterForSK1() {
-        let locale = Locale(identifier: "en_US")
-        let firstPriceFormatter = self.priceFormatterProvider.priceFormatterForSK1(with: locale)
-
-        let secondPriceFormatter = self.priceFormatterProvider.priceFormatterForSK1(with: locale)
-
-        expect(firstPriceFormatter) === secondPriceFormatter
-    }
-
     func testReturnsCachedPriceFormatterForSK2() throws {
         let currencyCode = "USD"
         let firstPriceFormatter = self.priceFormatterProvider.priceFormatterForSK2(withCurrencyCode: currencyCode)

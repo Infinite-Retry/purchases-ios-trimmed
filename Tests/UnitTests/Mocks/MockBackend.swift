@@ -43,25 +43,17 @@ class MockBackend: Backend {
         let backendConfig = MockBackendConfiguration()
         let identity = MockIdentityAPI(backendConfig: backendConfig)
         let offerings = MockOfferingsAPI(backendConfig: backendConfig)
-        let webBilling = MockWebBillingAPI(lanes: BackendLanes(configuration: backendConfig))
         let offlineEntitlements = MockOfflineEntitlementsAPI()
         let customer = CustomerAPI(backendConfig: backendConfig, attributionFetcher: attributionFetcher)
-        let internalAPI = InternalAPI(backendConfig: backendConfig)
         let externalPurchaseTokenAPI = MockExternalPurchaseTokenAPI()
-        let virtualCurrenciesAPI = MockVirtualCurrenciesAPI()
-        let remoteConfigAPI = RemoteConfigAPI(backendConfig: backendConfig)
 
         self.init(lanes: BackendLanes(configuration: backendConfig),
                   customerAPI: customer,
                   identityAPI: identity,
                   tokenAPI: MockTokenAPI(backendConfig: backendConfig),
                   offeringsAPI: offerings,
-                  webBillingAPI: webBilling,
                   offlineEntitlements: offlineEntitlements,
-                  internalAPI: internalAPI,
-                  externalPurchaseTokenAPI: externalPurchaseTokenAPI,
-                  virtualCurrenciesAPI: virtualCurrenciesAPI,
-                  remoteConfigAPI: remoteConfigAPI)
+                  externalPurchaseTokenAPI: externalPurchaseTokenAPI)
     }
 
     override func post(receipt: EncodedAppleReceipt,
@@ -260,16 +252,6 @@ class MockBackend: Backend {
 
     static let referenceDate = Date(timeIntervalSinceReferenceDate: 700000000) // 2023-03-08 20:26:40
 
-    var healthReportRequestResponse: Result<HealthReport, BackendError> = .success(
-        HealthReport(status: .passed, projectId: nil, appId: nil, checks: [])
-    )
-    override func healthReportRequest(appUserID: String) async throws -> HealthReport {
-        return try healthReportRequestResponse.get()
-    }
-
-    override func healthReportAvailabilityRequest(appUserID: String) async throws -> HealthReportAvailability {
-        return .init(reportLogs: true)
-    }
 }
 
 extension MockBackend: @unchecked Sendable {}

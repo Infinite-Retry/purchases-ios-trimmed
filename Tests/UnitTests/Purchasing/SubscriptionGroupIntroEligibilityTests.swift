@@ -31,7 +31,6 @@ class SubscriptionGroupIntroEligibilityTests: TestCase {
             expect(second) == eligible
             expect(invocations.value) == 1
         }
-        self.logger.verifyMessageWasLogged("starting StoreKit check", expectedCount: 2)
     }
 
     func testConcurrentChecksShareWorkEvenWhenFirstCallerIsCancelled() async throws {
@@ -60,7 +59,6 @@ class SubscriptionGroupIntroEligibilityTests: TestCase {
         expect(cachedResult) == true
         expect(check.invocations.value) == 1
         expect(check.wasCancelled.value) == false
-        self.logger.verifyMessageWasLogged("starting StoreKit check", expectedCount: 1)
     }
 
     func testInvalidationClearsCompletedAndPendingChecksWithoutCancellingExistingCallers() async throws {

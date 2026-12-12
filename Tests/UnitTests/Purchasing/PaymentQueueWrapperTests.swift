@@ -93,15 +93,6 @@ private final class WrapperDelegate: NSObject, PaymentQueueWrapperDelegate {
 
     override init() {}
 
-    func paymentQueueWrapper(
-        _ wrapper: RevenueCat.PaymentQueueWrapper,
-        shouldAddStorePayment payment: SKPayment,
-        for product: RevenueCat.SK1Product
-    ) -> Bool {
-        fail("Unexpected call")
-        return false
-    }
-
     var paymentQueueWrapperShouldShowPriceConsent: Bool {
         fail("Unexpected call")
         return false

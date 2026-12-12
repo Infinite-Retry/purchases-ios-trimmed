@@ -148,11 +148,6 @@ class BackendPostExternalPurchaseTokenTests: BaseBackendTests {
 
         expect(self.httpClient.calls).toEventually(haveCount(1))
         expect(self.httpClient.calls).toNever(haveCount(2))
-
-        self.logger.verifyMessageWasLogged(
-            "Network operation '\(PostExternalPurchaseTokenOperation.self)' found with the same cache key",
-            level: .debug
-        )
     }
 
     func testRequestsForDifferentPurchaseTypesAreNotReused() {
@@ -170,7 +165,6 @@ class BackendPostExternalPurchaseTokenTests: BaseBackendTests {
 
         expect(self.httpClient.calls).toEventually(haveCount(2))
     }
-
 }
 
 private extension BackendPostExternalPurchaseTokenTests {
@@ -203,5 +197,4 @@ private extension BackendPostExternalPurchaseTokenTests {
         "purchase_type": "LINK_OUT",
         "token_source": "RC_GENERATED"
     ]
-
 }

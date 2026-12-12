@@ -2086,27 +2086,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
         expect(transactionListener.invokedListenForTransactionsCount) == 1
     }
 
-    func testSK2DoesNotListenForSK2TransactionsInSimulatedStore() throws {
-        self.systemInfo.stubbedApiKeyValidationResult = .simulatedStore
-
-        let transactionListener = MockStoreKit2TransactionListener()
-        let storeKit2ObserverModePurchasesDetector = MockStoreKit2ObserverModePurchaseDetector()
-        let storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: self.systemInfo)
-
-        self.setUpOrchestrator(
-            storeKit2TransactionListener: transactionListener,
-            storeKit2StorefrontListener: StoreKit2StorefrontListener(delegate: nil, userDefaults: nil),
-            storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchasesDetector,
-            storeKit2ProductPurchaser: storeKit2ProductPurchaser
-        )
-
-        // In Simulated Store mode the delegate is never set and the listener never starts
-        // observing StoreKit transactions.
-        expect(transactionListener.invokedDelegateSetter) == false
-        expect(transactionListener.invokedListenForTransactions) == false
-        expect(transactionListener.invokedListenForTransactionsCount) == 0
-    }
-
     // MARK: - Sync Purchases
 
     func verifySyncPurchases(transaction: StoreTransaction) async throws {
@@ -2889,30 +2868,6 @@ class PurchasesOrchestratorSK2Tests: BasePurchasesOrchestratorTests, PurchasesOr
                                storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchaseDetector,
                                storeKit2ProductPurchaser: storeKit2ProductPurchaser,
                                diagnosticsTracker: diagnosticsTracker)
-
-        let purchaseIntentListener = MockStoreKit2PurchaseIntentListener()
-
-        self.orchestrator.setSK2PurchaseIntentListener(purchaseIntentListener)
-        expect(purchaseIntentListener.listenForPurchaseIntentsCalled).to(beFalse())
-        expect(purchaseIntentListener.lastProvidedDelegate).to(beNil())
-        expect(purchaseIntentListener.setDelegateCalled).to(beFalse())
-    }
-
-    @available(iOS 16.4, macOS 14.4, *)
-    func testSetSK2PurchaseIntentListenerDoesNothingInSimulatedStore() {
-        let transactionListener = MockStoreKit2TransactionListener()
-        let storeKit2ObserverModePurchaseDetector = MockStoreKit2ObserverModePurchaseDetector()
-        let diagnosticsTracker = MockDiagnosticsTracker()
-        let storeKit2ProductPurchaser = StoreKit2ProductPurchaser(systemInfo: self.systemInfo)
-
-        self.systemInfo.stubbedApiKeyValidationResult = .simulatedStore
-        self.setUpOrchestrator(
-            storeKit2TransactionListener: transactionListener,
-            storeKit2StorefrontListener: StoreKit2StorefrontListener(delegate: nil, userDefaults: nil),
-            storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchaseDetector,
-            storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-            diagnosticsTracker: diagnosticsTracker
-        )
 
         let purchaseIntentListener = MockStoreKit2PurchaseIntentListener()
 

@@ -41,18 +41,9 @@ class MockProductsManager: ProductsManager {
         } else {
             Logger.error("\(type(of: self)): no stubbed products, returning fake products for \(identifiers)")
 
-            let products: [StoreProduct] = identifiers
-                .map { (identifier) -> MockSK1Product in
-                    let product = MockSK1Product(mockProductIdentifier: identifier)
-                    product.mockSubscriptionGroupIdentifier = "1234567"
-                    if #available(iOS 11.2, tvOS 11.2, macOS 10.13.2, *) {
-                        let mockDiscount = MockSKProductDiscount()
-                        mockDiscount.mockIdentifier = "discount_id"
-                        product.mockDiscount = mockDiscount
-                    }
-                    return product
-                }
-                .map(StoreProduct.init(sk1Product:))
+            let products = identifiers.map {
+                StoreProduct.mock($0, subscriptionGroupIdentifier: "1234567", discountIdentifier: "discount_id")
+            }
 
             result = .success(Set(products))
         }
@@ -105,3 +96,40 @@ class MockProductsManager: ProductsManager {
 }
 
 extension MockProductsManager: @unchecked Sendable {}
+
+extension StoreProduct {
+
+    static func mock(
+        _ identifier: String,
+        subscriptionGroupIdentifier: String? = nil,
+        discountIdentifier: String? = nil
+    ) -> StoreProduct {
+        let discount = discountIdentifier.map {
+            TestStoreProductDiscount(
+                identifier: $0,
+                price: 1.99,
+                localizedPriceString: "$1.99",
+                paymentMode: .payAsYouGo,
+                subscriptionPeriod: .init(value: 1, unit: .month),
+                numberOfPeriods: 1,
+                type: .introductory
+            )
+        }
+
+        return TestStoreProduct(
+            localizedTitle: identifier,
+            price: 2.99,
+            currencyCode: "USD",
+            localizedPriceString: "$2.99",
+            productIdentifier: identifier,
+            productType: .autoRenewableSubscription,
+            localizedDescription: "",
+            subscriptionGroupIdentifier: subscriptionGroupIdentifier,
+            subscriptionPeriod: .init(value: 1, unit: .month),
+            introductoryDiscount: discount,
+            discounts: discount.map { [$0] } ?? [],
+            locale: Locale(identifier: "en_US")
+        ).toStoreProduct()
+    }
+
+}

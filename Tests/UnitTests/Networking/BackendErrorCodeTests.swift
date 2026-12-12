@@ -62,31 +62,7 @@ class BackendErrorCodeTests: TestCase {
 
     // MARK: - unknownVirtualCurrencyCode
 
-    func testUnknownVirtualCurrencyCodeDecodesFromItsRawIntValue() {
-        expect(BackendErrorCode(code: 7870)) == .unknownVirtualCurrencyCode
-    }
-
-    func testUnknownVirtualCurrencyCodeDecodesFromItsRawStringValue() {
-        expect(BackendErrorCode(code: "7870")) == .unknownVirtualCurrencyCode
-    }
-
-    func testUnknownVirtualCurrencyCodeMapsToPurchaseInvalidError() {
-        expect(BackendErrorCode.unknownVirtualCurrencyCode.toPurchasesErrorCode()) == .purchaseInvalidError
-    }
-
     // MARK: - duplicateVirtualCurrencyTransaction
-
-    func testDuplicateVirtualCurrencyTransactionDecodesFromItsRawIntValue() {
-        expect(BackendErrorCode(code: 8139)) == .duplicateVirtualCurrencyTransaction
-    }
-
-    func testDuplicateVirtualCurrencyTransactionDecodesFromItsRawStringValue() {
-        expect(BackendErrorCode(code: "8139")) == .duplicateVirtualCurrencyTransaction
-    }
-
-    func testDuplicateVirtualCurrencyTransactionMapsToPurchaseInvalidError() {
-        expect(BackendErrorCode.duplicateVirtualCurrencyTransaction.toPurchasesErrorCode()) == .purchaseInvalidError
-    }
 
     // MARK: - invalidIdempotencyKey
 

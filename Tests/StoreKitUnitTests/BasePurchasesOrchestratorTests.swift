@@ -29,7 +29,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
     var operationDispatcher: MockOperationDispatcher!
     var customerInfoManager: MockCustomerInfoManager!
     var paymentQueueWrapper: PaymentQueueWrapper!
-    var mockSimulatedStorePurchaseHandler: MockSimulatedStorePurchaseHandler!
     var backend: MockBackend!
     var offerings: MockOfferingsAPI!
     var currentUserProvider: MockCurrentUserProvider!
@@ -86,7 +85,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
                                                          productsManager: self.productsManager,
                                                          diagnosticsTracker: self.mockDiagnosticsTracker)
         self.setUpPaymentQueueWrapper()
-        self.mockSimulatedStorePurchaseHandler = MockSimulatedStorePurchaseHandler()
         self.mockLocalTransactionMetadataStore = MockLocalTransactionMetadataStore()
 
         self.customerInfoManager = MockCustomerInfoManager(
@@ -174,7 +172,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.orchestrator = PurchasesOrchestrator(
             productsManager: self.productsManager,
             paymentQueueWrapper: self.paymentQueueWrapper,
-            simulatedStorePurchaseHandler: self.mockSimulatedStorePurchaseHandler,
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: self.operationDispatcher,
@@ -205,7 +202,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.orchestrator = PurchasesOrchestrator(
             productsManager: self.productsManager,
             paymentQueueWrapper: self.paymentQueueWrapper,
-            simulatedStorePurchaseHandler: self.mockSimulatedStorePurchaseHandler,
             systemInfo: self.systemInfo,
             subscriberAttributes: self.attribution,
             operationDispatcher: self.operationDispatcher,

@@ -100,7 +100,6 @@ class MockHTTPClient: HTTPClient {
                    dnsChecker: dnsChecker,
                    networkTimeout: networkTimeout,
                    operationDispatcher: MockOperationDispatcher(),
-                   apiSourceFailover: nil,
                    timeoutManager: HTTPRequestTimeoutManager(networkTimeout: networkTimeout))
     }
 

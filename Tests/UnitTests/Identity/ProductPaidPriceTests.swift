@@ -112,23 +112,6 @@ final class ProductPaidPriceTests: TestCase {
 
     // MARK: - StoreProduct Consistency Tests
 
-    func testConsistencyWithSK1StoreProductPricing() {
-        // Test that our formatting matches SK1 StoreProduct formatting
-        let usLocale = Locale(identifier: "en_US")
-
-        // Create a mock SK1Product with known price and locale
-        let mockSK1Product = MockSK1Product(mockProductIdentifier: "mockProductIdentifier")
-        mockSK1Product.mockPrice = 4.99
-        mockSK1Product.mockPriceLocale = usLocale
-        mockSK1Product.mockProductIdentifier = "test_product"
-
-        let sk1StoreProduct = SK1StoreProduct(sk1Product: mockSK1Product)
-        let productPaidPrice = ProductPaidPrice(currency: "USD", amount: 4.99, locale: usLocale)
-
-        // Both should format the same price identically
-        expect(productPaidPrice.formatted) == sk1StoreProduct.localizedPriceString
-    }
-
     @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
     func testConsistencyWithStoreProductInterfacePricing() {
         // Test that our formatting matches SK2 StoreProduct formatting

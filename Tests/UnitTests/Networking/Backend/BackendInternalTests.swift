@@ -23,38 +23,4 @@ class BackendInternalTests: BaseBackendTests {
         super.createClient(#file)
     }
 
-    func testHealthRequestWithSuccess() {
-        self.httpClient.mock(requestPath: .health, response: .init(statusCode: .success))
-
-        let error = waitUntilValue { completed in
-            self.internalAPI.healthRequest(signatureVerification: false, completion: completed)
-        }
-
-        expect(error).to(beNil())
-    }
-
-    func testHealthRequestIsNotAuthenticated() throws {
-        waitUntil { completed in
-            self.internalAPI.healthRequest(signatureVerification: false) { _ in
-                completed()
-            }
-        }
-
-        let request = try XCTUnwrap(self.httpClient.calls.onlyElement)
-
-        expect(request.headers.keys).toNot(contain(HTTPClient.RequestHeader.authorization.rawValue))
-    }
-
-    func testHealthRequestWithFailure() {
-        let expectedError: NetworkError = .offlineConnection()
-
-        self.httpClient.mock(requestPath: .health, response: .init(error: expectedError))
-
-        let error = waitUntilValue { completed in
-            self.internalAPI.healthRequest(signatureVerification: false, completion: completed)
-        }
-
-        expect(error).to(matchError(BackendError.networkError(expectedError)))
-    }
-
 }

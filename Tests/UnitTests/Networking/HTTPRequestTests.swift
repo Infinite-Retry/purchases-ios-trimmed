@@ -35,10 +35,7 @@ class HTTPRequestTests: TestCase {
         .postSubscriberAttributes(appUserID: userID),
         .health,
         .getProductEntitlementMapping,
-        .remoteConfig(domain: "app"),
         .postExternalPurchaseToken,
-        .getVirtualCurrencies(appUserID: userID),
-        .spendVirtualCurrencies,
         .isPurchaseAllowedByRestoreBehavior(appUserID: userID)
     ]
     private static let unauthenticatedPaths: Set<HTTPRequest.Path> = [
@@ -46,7 +43,6 @@ class HTTPRequestTests: TestCase {
     ]
     private static let pathsWithoutETags: Set<HTTPRequest.Path> = [
         .health,
-        .remoteConfig(domain: "app"),
         .postExternalPurchaseToken
     ]
     private static let pathsWithSignatureVerification: Set<HTTPRequest.Path> = [
@@ -55,23 +51,14 @@ class HTTPRequestTests: TestCase {
         .postReceiptData,
         .health,
         .getOfferings(appUserID: userID),
-        .appHealthReport(appUserID: userID),
-        .appHealthReportAvailability(appUserID: userID),
         .getProductEntitlementMapping,
-        .getVirtualCurrencies(appUserID: userID),
-        .spendVirtualCurrencies,
-        .isPurchaseAllowedByRestoreBehavior(appUserID: userID),
-        .remoteConfig(domain: "app")
+        .isPurchaseAllowedByRestoreBehavior(appUserID: userID)
     ]
     private static let pathsThatRequireNonce: Set<HTTPRequest.Path> = [
         .getCustomerInfo(appUserID: userID),
         .logIn,
         .postReceiptData,
         .health,
-        .remoteConfig(domain: "app"),
-        .appHealthReportAvailability(appUserID: userID),
-        .getVirtualCurrencies(appUserID: userID),
-        .spendVirtualCurrencies,
         .isPurchaseAllowedByRestoreBehavior(appUserID: userID)
     ]
     private static let pathsWithUserID: [HTTPRequest.Path] = [
@@ -80,9 +67,6 @@ class HTTPRequestTests: TestCase {
         .postAttributionData(appUserID: anonymousUser),
         .postSubscriberAttributes(appUserID: anonymousUser),
         .postAdServicesToken(appUserID: anonymousUser),
-        .appHealthReport(appUserID: anonymousUser),
-        .appHealthReportAvailability(appUserID: anonymousUser),
-        .getVirtualCurrencies(appUserID: anonymousUser),
         .isPurchaseAllowedByRestoreBehavior(appUserID: anonymousUser)
     ]
 
@@ -219,30 +203,7 @@ class HTTPRequestTests: TestCase {
         }
     }
 
-    func testRemoteConfigPathEscapesDomain() {
-        let path = HTTPRequest.Path.remoteConfig(domain: "app workflows/project")
-
-        expect(path.relativePath) == "/v1/config/app%20workflows%2Fproject"
-        expect(path.fallbackUrls).to(beEmpty())
-    }
-
-    func testFallbackConfigPathUsesFallbackHostAndEscapesDomain() {
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app workflows/project")
-
-        expect(path.relativePath) == "/v1/config/app%20workflows%2Fproject"
-        expect(path.url(preferIAMPath: false)?.absoluteString)
-            == "https://api-production.8-lives-cat.io/v1/config/app%20workflows%2Fproject"
-        expect(path.fallbackUrls).to(beEmpty())
-        expect(path.authenticated).to(beTrue())
-        expect(path.shouldSendEtag).to(beTrue())
-        expect(path.supportsSignatureVerification).to(beTrue())
-        expect(path.needsNonceForSigning).to(beFalse())
-        expect(path.name) == "remote_config_fallback"
-        expect(path.isFallbackHostPath).to(beTrue())
-    }
-
     func testMainPathsAreNotFallbackHostPaths() {
-        expect(HTTPRequest.Path.remoteConfig(domain: "app").isFallbackHostPath).to(beFalse())
         expect(HTTPRequest.Path.getOfferings(appUserID: "user").isFallbackHostPath).to(beFalse())
         expect(HTTPRequest.Path.logIn.isFallbackHostPath).to(beFalse())
     }
@@ -274,125 +235,6 @@ class HTTPRequestTests: TestCase {
         let path: HTTPRequest.Path = .health
         let url = path.url(proxyURL: URL(string: "https://test_url"), preferIAMPath: false)
         expect(url?.absoluteString) == "https://test_url/v1/health"
-    }
-
-    func testURLWithAPISource() {
-        let path: HTTPRequest.Path = .health
-        expect(path.url(apiSourceURL: URL(string: "https://api.rc-backup.com/"), preferIAMPath: false)?.absoluteString)
-            == "https://api.rc-backup.com/v1/health"
-    }
-
-    func testURLProxyTakesPrecedenceOverAPISource() {
-        // A proxy pins every request to itself; passing an api source alongside it is a caller error
-        // and must not silently route around the proxy.
-        let path: HTTPRequest.Path = .health
-        expect(path.url(proxyURL: URL(string: "https://test_url"),
-                        apiSourceURL: URL(string: "https://api.rc-backup.com/"), preferIAMPath: false)).to(beNil())
-    }
-
-    func testURLFallbackIndexTakesPrecedenceOverAPISource() {
-        let path: HTTPRequest.Path = .getOfferings(appUserID: Self.userID)
-        expect(path.url(apiSourceURL: URL(string: "https://api.rc-backup.com/"),
-                        fallbackUrlIndex: 0,
-                        preferIAMPath: false)?.absoluteString)
-            == path.fallbackUrls.first?.absoluteString
-    }
-
-    func testMainPathsUseAPISources() {
-        for path in Self.paths {
-            expect(path.usesAPISources).to(beTrue(), description: "Path '\(path)' should use API sources")
-        }
-    }
-
-    func testWebBillingPathsUseAPISources() {
-        let paths: [HTTPRequest.Path] = [
-            .getWebOfferingProducts(appUserID: Self.userID),
-            .getWebBillingProducts(userId: Self.userID, productIds: ["product_1"])
-        ]
-        for path in paths {
-            expect(path.usesAPISources).to(beTrue(), description: "Path '\(path)' should use API sources")
-        }
-    }
-
-    func testWebBillingOfferingProductsRelativePathIncludesAppUserID() {
-        let path = HTTPRequest.Path.getWebOfferingProducts(appUserID: Self.userID)
-
-        expect(path.relativePath) == "/rcbilling/v1/subscribers/\(Self.userID)/offering_products"
-    }
-
-    func testWebBillingOfferingProductsRelativeIAMPathOmitsAppUserID() {
-        let path = HTTPRequest.Path.getWebOfferingProducts(appUserID: Self.userID)
-
-        expect(path.relativeIAMPath) == "/rcbilling/v1/customer/offering_products"
-        expect(path.relativeIAMPath).toNot(contain(Self.userID))
-        expect(path.relativeIAMPath) != path.relativePath
-    }
-
-    func testWebBillingProductsRelativePathIncludesUserIDAndProductIDs() {
-        let path = HTTPRequest.Path.getWebBillingProducts(userId: Self.userID, productIds: ["product_1"])
-
-        expect(path.relativePath) == "/rcbilling/v1/subscribers/\(Self.userID)/products?id=product_1"
-    }
-
-    func testWebBillingProductsRelativeIAMPathOmitsUserID() {
-        let path = HTTPRequest.Path.getWebBillingProducts(userId: Self.userID, productIds: ["product_1"])
-
-        expect(path.relativeIAMPath) == "/rcbilling/v1/customer/products?id=product_1"
-        expect(path.relativeIAMPath).toNot(contain(Self.userID))
-        expect(path.relativeIAMPath) != path.relativePath
-    }
-
-    func testWebBillingProductsRelativeIAMPathJoinsMultipleProductIDs() {
-        // `productIds` is a `Set`, so its iteration order isn't guaranteed: compare the
-        // resulting query items as an unordered set of `id=` tokens instead of an exact string.
-        let productIds: Set<String> = ["product_1", "product_2", "product_3"]
-        let path = HTTPRequest.Path.getWebBillingProducts(userId: Self.userID, productIds: productIds)
-
-        expect(path.relativeIAMPath).to(beginWith("/rcbilling/v1/customer/products?"))
-
-        let query = path.relativeIAMPath.replacingOccurrences(
-            of: "/rcbilling/v1/customer/products?",
-            with: ""
-        )
-        let actualTokens = Set(query.components(separatedBy: "&"))
-        let expectedTokens = Set(productIds.map { "id=\($0)" })
-
-        expect(actualTokens) == expectedTokens
-    }
-
-    func testWebBillingProductsRelativeIAMPathPercentEncodesProductIDs() {
-        let productIdWithSpace = "product with space"
-        let path = HTTPRequest.Path.getWebBillingProducts(
-            userId: Self.userID,
-            productIds: [productIdWithSpace]
-        )
-
-        expect(path.relativeIAMPath) == "/rcbilling/v1/customer/products?id=product%20with%20space"
-        expect(path.relativeIAMPath).toNot(contain(" "))
-    }
-
-    func testWebBillingProductsRelativeIAMPathWithNoProductIDsHasEmptyQuery() {
-        let path = HTTPRequest.Path.getWebBillingProducts(userId: Self.userID, productIds: [])
-
-        expect(path.relativeIAMPath) == "/rcbilling/v1/customer/products?"
-    }
-
-    func testWebBillingPathsURLPreferringIAMPathUsesIAMRelativePath() {
-        let offeringProductsPath = HTTPRequest.Path.getWebOfferingProducts(appUserID: Self.userID)
-        let productsPath = HTTPRequest.Path.getWebBillingProducts(
-            userId: Self.userID,
-            productIds: ["product_1"]
-        )
-
-        expect(offeringProductsPath.url(preferIAMPath: true)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/customer/offering_products"
-        expect(offeringProductsPath.url(preferIAMPath: false)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/subscribers/\(Self.userID)/offering_products"
-
-        expect(productsPath.url(preferIAMPath: true)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/customer/products?id=product_1"
-        expect(productsPath.url(preferIAMPath: false)?.absoluteString)
-            == "https://api.revenuecat.com/rcbilling/v1/subscribers/\(Self.userID)/products?id=product_1"
     }
 
     func testAddNonceIfRequiredWithExistingNonceDoesNotReplaceNonce() throws {
@@ -446,41 +288,6 @@ class HTTPRequestTests: TestCase {
         expect(request.isRetryable).to(beTrue())
     }
 
-    func testRemoteConfigUsesRCContainerAcceptHeaders() {
-        let request: HTTPRequest = .init(
-            method: .post(RemoteConfigRequest(fetchContext: .appStart, appUserID: "app-user-id")),
-            path: HTTPRequest.Path.remoteConfig(domain: "app")
-        )
-        let headers = request.headers(
-            with: [:],
-            defaultHeaders: [:],
-            verificationMode: .disabled,
-            internalSettings: DangerousSettings.Internal.default
-        )
-
-        expect(headers[HTTPClient.RequestHeader.accept.rawValue]) == HTTPClient.rcContainerFormatAcceptHeaderValue
-        expect(headers[HTTPClient.RequestHeader.acceptRCElementEncoding.rawValue])
-            == HTTPClient.rcContainerFormatElementEncodingHeaderValue
-        expect(headers["Accept-Encoding"]).to(beNil())
-    }
-
-    func testFallbackConfigDoesNotRequestRCContainerFormat() {
-        let request: HTTPRequest = .init(
-            method: .get,
-            path: .remoteConfigFallback(domain: "app")
-        )
-        let headers = request.headers(
-            with: [:],
-            defaultHeaders: [:],
-            verificationMode: .disabled,
-            internalSettings: DangerousSettings.Internal.default
-        )
-
-        expect(headers[HTTPClient.RequestHeader.accept.rawValue]).to(beNil())
-        expect(headers[HTTPClient.RequestHeader.acceptRCElementEncoding.rawValue]).to(beNil())
-        expect(headers["Accept-Encoding"]).to(beNil())
-    }
-
     func testHeaderSignatureUsesAdditionalHeaderOverride() {
         let sandboxHeader = HTTPClient.RequestHeader.sandbox.rawValue
         let request = HTTPRequest(
@@ -515,14 +322,9 @@ class HTTPRequestTests: TestCase {
         .postSubscriberAttributes(appUserID: userID): "customer/attributes",
         .postAdServicesToken(appUserID: userID): "customer/adservices_attribution",
         .health: "health",
-        .appHealthReport(appUserID: userID): "customer/health_report",
-        .appHealthReportAvailability(appUserID: userID): "subscribers/\(userID)/health_report_availability",
         .getProductEntitlementMapping: "product_entitlement_mapping",
-        .getVirtualCurrencies(appUserID: userID): "customer/virtual_currencies",
-        .spendVirtualCurrencies: "customer/virtual_currencies/spend",
         .postExternalPurchaseToken: "external_purchase_tokens",
-        .isPurchaseAllowedByRestoreBehavior(appUserID: userID): "customer/restore/eligibility",
-        .remoteConfig(domain: "app"): "config/app"
+        .isPurchaseAllowedByRestoreBehavior(appUserID: userID): "customer/restore/eligibility"
     ]
 
     func testRelativeIAMPathMatchesExpectedComponentPerPath() {
@@ -559,14 +361,6 @@ class HTTPRequestTests: TestCase {
                 description: "Path '\(path)' should not be reported as an IAM path by default"
             )
         }
-    }
-
-    func testDefaultRelativeIAMPathFallsBackToRelativePathForOtherPathTypes() {
-        // `HTTPRequest.Path.remoteConfigFallback(...)` doesn't override `relativeIAMPath`, so it should fall back
-        // to the default implementation, which just returns `relativePath`.
-        let path = HTTPRequest.Path.remoteConfigFallback(domain: "app")
-
-        expect(path.relativeIAMPath) == path.relativePath
     }
 
     // MARK: - Token (IAM auth) paths
@@ -668,12 +462,6 @@ class HTTPRequestTests: TestCase {
                 beTrue(),
                 description: "Path '\(path)' should be reported as an IAM path"
             )
-        }
-    }
-
-    func testTokenPathsUseAPISources() {
-        for path in Self.tokenPaths {
-            expect(path.usesAPISources).to(beTrue(), description: "Path '\(path)' should use API sources")
         }
     }
 

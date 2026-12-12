@@ -385,7 +385,7 @@ class ErrorUtilsTests: TestCase {
     }
 
     func testLoggedErrorsWithMessageIncludeErrorDescriptionAndMessage() throws {
-        let message = Strings.customerInfo.no_cached_customerinfo.description
+        let message = "There is no cached customer info"
         _ = ErrorUtils.customerInfoError(withMessage: message)
 
         let loggedMessage = try self.onlyLoggedMessageOrFail()

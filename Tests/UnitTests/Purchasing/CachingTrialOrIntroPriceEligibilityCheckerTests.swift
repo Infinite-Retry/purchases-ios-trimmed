@@ -222,9 +222,6 @@ class CachingTrialOrIntroPriceEligibilityCheckerTests: TestCase {
         expect(checker.invocations) == [productIDs]
         expect(receivedFirstResult) == expected
         expect(receivedSecondResult) == expected
-        self.logger.verifyMessageWasLogged(
-            Strings.eligibility.waiting_for_intro_eligibility(productIDs), level: .debug, expectedCount: 1
-        )
     }
 
     func testRequestSharesInFlightCheckContainingAllItsProducts() async {
@@ -342,66 +339,6 @@ class CachingTrialOrIntroPriceEligibilityCheckerTests: TestCase {
 
         expect(receivedResult) == expected
         expect(self.mockChecker.invokedCheckTrialOrIntroPriceEligibilityFromOptimalStoreCount) == 1
-    }
-
-    func testAsyncRequestCombinesCachedResultWithSubsetOfPendingCallbackRequest() async throws {
-        let checker = DelayedIntroEligibilityChecker()
-        let caching = CachingTrialOrIntroPriceEligibilityChecker(checker: checker)
-        let cached: Result = [Self.productID1: .init(eligibilityStatus: .eligible)]
-        let prime = Task { await caching.checkEligibility(productIdentifiers: [Self.productID1]) }
-        try await asyncWait { checker.invocations.count == 1 }
-        checker.complete(productIdentifiers: [Self.productID1], with: cached)
-        _ = await prime.value
-
-        let callbackFinished = self.expectation(description: "Callback request finished")
-        let fetched: Result = [Self.productID2: .init(eligibilityStatus: .ineligible),
-                               Self.productID3: .init(eligibilityStatus: .noIntroOfferExists)]
-        caching.checkEligibility(productIdentifiers: [Self.productID2, Self.productID3]) { result in
-            expect(result) == fetched
-            callbackFinished.fulfill()
-        }
-        try await asyncWait { checker.invocations.count == 2 }
-        let asyncRequest = Task {
-            await caching.checkEligibility(productIdentifiers: [Self.productID1, Self.productID2])
-        }
-        try await asyncWait {
-            self.logger.messages.contains { $0.message.contains("Waiting for an in-flight intro eligibility") }
-        }
-        checker.complete(productIdentifiers: [Self.productID2, Self.productID3], with: fetched)
-
-        let result = await asyncRequest.value
-        await self.fulfillment(of: [callbackFinished], timeout: 1)
-        expect(result) == cached + [Self.productID2: IntroEligibility(eligibilityStatus: .ineligible)]
-        expect(checker.invocations.count) == 2
-    }
-
-    func testCancellingOneCallerDoesNotCancelSharedCheck() async throws {
-        let gate = MockAsyncGate()
-        let started = Atomic(false)
-        let wasCancelled = Atomic(false)
-        let checker = MockTrialOrIntroPriceEligibilityChecker()
-        checker.asyncCheckEligibility = { productIDs in
-            started.value = true
-            await gate.wait()
-            wasCancelled.value = Task.isCancelled
-            return productIDs.dictionaryWithValues { _ in IntroEligibility(eligibilityStatus: .eligible) }
-        }
-        let caching = CachingTrialOrIntroPriceEligibilityChecker(checker: checker)
-        let first = Task { await caching.checkEligibility(productIdentifiers: [Self.productID1]) }
-        defer { gate.open() }
-        try await asyncWait { started.value }
-        let second = Task { await caching.checkEligibility(productIdentifiers: [Self.productID1]) }
-        try await asyncWait {
-            self.logger.messages.contains { $0.message.contains("Waiting for an in-flight intro eligibility") }
-        }
-        first.cancel()
-        gate.open()
-
-        let firstResult = await first.value
-        let secondResult = await second.value
-        expect(wasCancelled.value) == false
-        expect(firstResult[Self.productID1]?.status) == .eligible
-        expect(secondResult) == firstResult
     }
 
     func testClearCache() async {

@@ -48,10 +48,6 @@ final class MockPurchases {
 
     var mockedResponseVerificationMode: Signing.ResponseVerificationMode = .disabled
 
-    var mockedHealthReportRequestResponse: Result<HealthReport, PublicError> = .success(
-        HealthReport(status: .passed, projectId: nil, appId: nil, checks: [])
-    )
-
 }
 
 extension MockPurchases: InternalPurchasesType {
@@ -61,14 +57,6 @@ extension MockPurchases: InternalPurchasesType {
             return try self.mockedHealthRequestWithSignatureVerificationResponse.get()
         } else {
             return try self.mockedHealthRequestResponse.get()
-        }
-    }
-
-    func healthReport() async -> PurchasesDiagnostics.SDKHealthReport {
-        do {
-            return try self.mockedHealthReportRequestResponse.get().validate()
-        } catch {
-            return .init(status: .unhealthy(.unknown(error)))
         }
     }
 
@@ -479,19 +467,6 @@ extension MockPurchases: PurchasesType {
         self.unimplemented()
     }
 
-    func getVirtualCurrencies(completion: @escaping (RevenueCat.VirtualCurrencies?, RevenueCat.PublicError?) -> Void) {
-        self.unimplemented()
-    }
-
-    func spendVirtualCurrencies(amounts: [String: Int],
-                                reference: String?,
-                                completion: @escaping (VirtualCurrencies?, PublicError?) -> Void) {
-        self.unimplemented()
-    }
-
-    func invalidateVirtualCurrenciesCache() {
-        self.unimplemented()
-    }
 }
 
 extension MockPurchases: PurchasesSwiftType {
@@ -566,11 +541,4 @@ extension MockPurchases: PurchasesSwiftType {
        self.unimplemented()
     }
 
-    func virtualCurrencies() async throws -> RevenueCat.VirtualCurrencies {
-        self.unimplemented()
-    }
-
-    var cachedVirtualCurrencies: VirtualCurrencies? {
-        self.unimplemented()
-    }
 }

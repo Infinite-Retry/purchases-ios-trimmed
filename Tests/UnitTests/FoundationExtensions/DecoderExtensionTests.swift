@@ -68,7 +68,6 @@ class DecoderExtensionsDefaultValueTests: TestCase {
     func testDecodesDefaultValueFromAnotherSource() throws {
         expect(try Data2.decodeEmptyData().string) == Data2.DefaultString.defaultValue
     }
-
 }
 
 class DecoderExtensionsIgnoreErrorsTests: TestCase {
@@ -95,10 +94,6 @@ class DecoderExtensionsIgnoreErrorsTests: TestCase {
         let data = try Data.decode(json)
 
         expect(data.url).to(beNil())
-
-        self.logger.verifyMessageWasLogged("Couldn't decode 'Optional<URL>' from json.",
-                                           level: .debug,
-                                           expectedCount: 1)
     }
 
     func testIgnoresMissingValue() throws {
@@ -125,10 +120,6 @@ class DecoderExtensionsIgnoreErrorsTests: TestCase {
 
         let data = try Data.decode(json)
         expect(data.e) == .e2
-
-        self.logger.verifyMessageWasLogged("Couldn't decode 'E' from json.",
-                                           level: .debug,
-                                           expectedCount: 1)
     }
 
 }
@@ -231,7 +222,6 @@ class DecoderExtensionsDefaultDecodableTests: TestCase {
         expect(try Data.decode(json))
             .to(throwError(errorType: DecodingError.self))
     }
-
 }
 
 class IgnoreEncodableTests: TestCase {
@@ -255,7 +245,6 @@ class IgnoreEncodableTests: TestCase {
 
         expect(try Data.decode(json)) == .init(value: 1, ignored: 2)
     }
-
 }
 
 class DecoderExtensionsNonEmptyStringTests: TestCase {
@@ -287,7 +276,6 @@ class DecoderExtensionsNonEmptyStringTests: TestCase {
         let data = try Data.decode("{\"value\": \"  \"}")
         expect(data.value).to(beNil())
     }
-
 }
 
 class DecoderExtensionsNonEmptyArrayTests: TestCase {
@@ -319,7 +307,6 @@ class DecoderExtensionsNonEmptyArrayTests: TestCase {
             try Data.decode("{\"value\": []}")
         }.to(throwError(EnsureNonEmptyCollectionDecodable<[String]>.Error()))
     }
-
 }
 
 class DecoderExtensionsNonEmptyDictionaryTests: TestCase {
@@ -347,7 +334,6 @@ class DecoderExtensionsNonEmptyDictionaryTests: TestCase {
             try Data.decode("{\"value\": {}}")
         }.to(throwError(EnsureNonEmptyCollectionDecodable<[String: Int]>.Error()))
     }
-
 }
 
 class DecoderExtensionsISO8601DateTests: TestCase {
@@ -381,7 +367,6 @@ class DecoderExtensionsISO8601DateTests: TestCase {
             try DataWithDate.decode(json)
         }.to(throwError(errorType: DecodingError.self))
     }
-
 }
 
 // MARK: - Extensions
@@ -393,7 +378,6 @@ extension Decodable where Self: Encodable {
             jsonData: JSONEncoder.default.encode(self)
         )
     }
-
 }
 
 extension Decodable {
@@ -405,5 +389,4 @@ extension Decodable {
     static func decodeEmptyData() throws -> Self {
         return try self.decode("{}")
     }
-
 }

@@ -24,7 +24,7 @@ class OfferingsTests: TestCase {
                         platformProductPlanIdentifier: nil,
                         webCheckoutUrl: nil),
             productsByID: [
-                "com.myproduct.annual": StoreProduct(sk1Product: SK1Product())
+                "com.myproduct.annual": StoreProduct.mock("")
             ],
             offeringIdentifier: "offering"
         )
@@ -34,7 +34,7 @@ class OfferingsTests: TestCase {
 
     func testPackageIsCreatedIfValidProducts() throws {
         let productIdentifier = "com.myproduct.monthly"
-        let product = MockSK1Product(mockProductIdentifier: productIdentifier)
+        let product = StoreProduct.mock(productIdentifier)
         let packageIdentifier = "$rc_monthly"
         let package = try XCTUnwrap(
             self.offeringsFactory.createPackage(
@@ -43,15 +43,13 @@ class OfferingsTests: TestCase {
                             platformProductPlanIdentifier: nil,
                             webCheckoutUrl: nil),
                 productsByID: [
-                    productIdentifier: StoreProduct(sk1Product: product)
+                    productIdentifier: product
                 ],
                 offeringIdentifier: "offering"
             )
         )
 
-        expect(package.storeProduct.product).to(beAnInstanceOf(SK1StoreProduct.self))
-        let sk1StoreProduct = try XCTUnwrap(package.storeProduct.product as? SK1StoreProduct)
-        expect(sk1StoreProduct.underlyingSK1Product).to(equal(product))
+        expect(package.storeProduct) == product
         expect(package.identifier) == packageIdentifier
         expect(package.packageType) == PackageType.monthly
     }
@@ -154,7 +152,7 @@ class OfferingsTests: TestCase {
     }
 
     func testOfferingIsNotCreatedIfNoValidPackage() {
-        let products = ["com.myproduct.bad": StoreProduct(sk1Product: SK1Product())]
+        let products = ["com.myproduct.bad": StoreProduct.mock("")]
         let offering = self.offeringsFactory.createOffering(
             from: products,
             offering: .init(
@@ -177,11 +175,11 @@ class OfferingsTests: TestCase {
     }
 
     func testOfferingIsCreatedIfValidPackages() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct
         ]
         let offeringIdentifier = "offering_a"
         let serverDescription = "This is the base offering"
@@ -254,13 +252,13 @@ class OfferingsTests: TestCase {
     }
 
     func testOfferingsIsCreated() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
-        let customProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.custom")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
+        let customProduct = StoreProduct.mock("com.myproduct.custom")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct),
-            "com.myproduct.custom": StoreProduct(sk1Product: customProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct,
+            "com.myproduct.custom": customProduct
         ]
         let response = OfferingsResponse(
             currentOfferingId: "offering_a",
@@ -315,13 +313,13 @@ class OfferingsTests: TestCase {
     }
 
     func testOfferingIdsByPlacementWithFallbackOffering() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
-        let customProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.custom")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
+        let customProduct = StoreProduct.mock("com.myproduct.custom")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct),
-            "com.myproduct.custom": StoreProduct(sk1Product: customProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct,
+            "com.myproduct.custom": customProduct
         ]
         let response = OfferingsResponse(
             currentOfferingId: "offering_a",
@@ -411,13 +409,13 @@ class OfferingsTests: TestCase {
     }
 
     func testOfferingIdsByPlacementWithNullFallbackOffering() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
-        let customProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.custom")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
+        let customProduct = StoreProduct.mock("com.myproduct.custom")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct),
-            "com.myproduct.custom": StoreProduct(sk1Product: customProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct,
+            "com.myproduct.custom": customProduct
         ]
         let response = OfferingsResponse(
             currentOfferingId: "offering_a",
@@ -470,13 +468,13 @@ class OfferingsTests: TestCase {
     }
 
     func testTargeting() throws {
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
-        let customProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.custom")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
+        let customProduct = StoreProduct.mock("com.myproduct.custom")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct),
-            "com.myproduct.custom": StoreProduct(sk1Product: customProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct,
+            "com.myproduct.custom": customProduct
         ]
         let response = OfferingsResponse(
             currentOfferingId: "offering_a",
@@ -542,11 +540,11 @@ class OfferingsTests: TestCase {
             ]
         ]
 
-        let annualProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-        let monthlyProduct = MockSK1Product(mockProductIdentifier: "com.myproduct.monthly")
+        let annualProduct = StoreProduct.mock("com.myproduct.annual")
+        let monthlyProduct = StoreProduct.mock("com.myproduct.monthly")
         let products = [
-            "com.myproduct.annual": StoreProduct(sk1Product: annualProduct),
-            "com.myproduct.monthly": StoreProduct(sk1Product: monthlyProduct)
+            "com.myproduct.annual": annualProduct,
+            "com.myproduct.monthly": monthlyProduct
         ]
 
         let response = OfferingsResponse(
@@ -636,10 +634,6 @@ class OfferingsTests: TestCase {
 
             expect(offeringA.getMetadataValue(for: "dictionary") as Data?)
                 .to(beNil())
-
-            logger.verifyMessageWasLogged("Error deserializing `Data`",
-                                          level: .debug,
-                                          expectedCount: 1)
         }
 
     }
@@ -651,7 +645,7 @@ class OfferingsTests: TestCase {
         let package = Package(
             identifier: "$rc_monthly",
             packageType: .monthly,
-            storeProduct: StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: "monthly")),
+            storeProduct: StoreProduct.mock("monthly"),
             presentedOfferingContext: context,
             webCheckoutUrl: nil
         )
@@ -706,15 +700,6 @@ class OfferingsTests: TestCase {
         try testPackageType(packageType: PackageType.custom)
     }
 
-    @available(iOS 11.2, macCatalyst 13.0, tvOS 11.2, macOS 10.13.2, *)
-    func testCustomNonSubscriptionPackage() throws {
-        let sk1Product = MockSK1Product(mockProductIdentifier: "com.myProduct")
-        sk1Product.mockSubscriptionPeriod = nil
-
-        try testPackageType(packageType: PackageType.custom,
-                            product: StoreProduct(sk1Product: sk1Product))
-    }
-
     func testUnknownPackageType() throws {
         try testPackageType(packageType: PackageType.unknown)
     }
@@ -740,9 +725,7 @@ class OfferingsTests: TestCase {
 
     func testCurrentOfferingWithBrokenProductReturnsNilForCurrentOfferingButContainsOtherOfferings() throws {
         let storeProductsByID = [
-            "com.myproduct.annual": StoreProduct(
-                sk1Product: MockSK1Product(mockProductIdentifier: "com.myproduct.annual")
-            )
+            "com.myproduct.annual": StoreProduct.mock("com.myproduct.annual")
         ]
 
         let response: OfferingsResponse = .init(
@@ -795,7 +778,6 @@ class OfferingsTests: TestCase {
                                           httpResponseOriginalSource: .loadShedder)
         expect(contents.originalSource) == .loadShedder
     }
-
 }
 
 private extension OfferingsTests {
@@ -830,7 +812,6 @@ private extension OfferingsTests {
             billingPlanType: billingPlanType
         )
     }
-
 }
 
 private extension OfferingsTests {
@@ -848,7 +829,7 @@ private extension OfferingsTests {
         let productIdentifier = product?.productIdentifier ?? "com.myproduct"
         let products = [
             productIdentifier: product
-            ?? StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: productIdentifier))
+            ?? StoreProduct.mock(productIdentifier)
         ]
         let response = OfferingsResponse(
             currentOfferingId: "offering_a",
@@ -914,5 +895,4 @@ private extension OfferingsTests {
         let package = offerings["offering_a"]?.package(identifier: identifier)
         expect(package?.packageType) == packageType
     }
-
 }

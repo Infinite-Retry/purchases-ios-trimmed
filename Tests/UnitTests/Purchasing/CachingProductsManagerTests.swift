@@ -484,7 +484,7 @@ private extension CachingProductsManagerTests {
     func createMockProduct(identifier: String = CachingProductsManagerTests.productID) -> StoreProduct {
         // Using SK1 products because they can be mocked, but `CachingProductsManager
         // works with generic `StoreProduct`s regardless of what they contain
-        return StoreProduct(sk1Product: MockSK1Product(mockProductIdentifier: identifier))
+        return StoreProduct.mock(identifier)
     }
 
     func createTestProduct(

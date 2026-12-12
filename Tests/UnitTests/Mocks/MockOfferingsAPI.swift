@@ -44,21 +44,6 @@ class MockOfferingsAPI: OfferingsAPI {
         )
     }
 
-    var invokedGetWebOfferingProducts = false
-    var invokedGetWebOfferingProductsCount = 0
-    var invokedGetWebOfferingProductsParameters: (appUserID: String,
-                                                  completion: WebOfferingProductsResponseHandler)?
-    var stubbedGetWebOfferingProductsCompletionResult: Result<WebOfferingProductsResponse, BackendError>?
-
-    override func getWebOfferingProducts(appUserID: String,
-                                         completion: @escaping WebOfferingProductsResponseHandler) {
-        self.invokedGetWebOfferingProducts = true
-        self.invokedGetWebOfferingProductsCount += 1
-        self.invokedGetWebOfferingProductsParameters = (appUserID, completion)
-
-        completion(self.stubbedGetWebOfferingProductsCompletionResult!)
-    }
-
     var invokedPostOffer = false
     var invokedPostOfferCount = 0
     var invokedPostOfferParameters: (offerIdentifier: String?, productIdentifier: String?, subscriptionGroup: String?, data: EncodedAppleReceipt?, applicationUsername: String?, completion: OfferingsAPI.OfferSigningResponseHandler?)?

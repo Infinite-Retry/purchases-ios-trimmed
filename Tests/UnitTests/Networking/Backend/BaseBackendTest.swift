@@ -29,14 +29,10 @@ class BaseBackendTests: TestCase {
     private(set) var mockPurchasedProductsFetcher: MockPurchasedProductsFetcher!
     private(set) var backend: Backend!
     private(set) var offerings: OfferingsAPI!
-    private(set) var webBilling: WebBillingAPI!
     private(set) var offlineEntitlements: OfflineEntitlementsAPI!
     private(set) var identity: IdentityAPI!
     private(set) var token: TokenAPI!
-    private(set) var internalAPI: InternalAPI!
     private(set) var externalPurchaseTokenAPI: ExternalPurchaseTokenAPI!
-    private(set) var virtualCurrenciesAPI: VirtualCurrenciesAPI!
-    private(set) var remoteConfigAPI: RemoteConfigAPI!
 
     static let apiKey = "asharedsecret"
     static let userID = "user"
@@ -93,24 +89,16 @@ class BaseBackendTests: TestCase {
         self.identity = IdentityAPI(backendConfig: backendConfig)
         self.token = TokenAPI(backendConfig: backendConfig)
         self.offerings = OfferingsAPI(backendConfig: backendConfig)
-        self.webBilling = WebBillingAPI(lanes: BackendLanes(configuration: backendConfig))
         self.offlineEntitlements = OfflineEntitlementsAPI(backendConfig: backendConfig)
-        self.internalAPI = InternalAPI(backendConfig: backendConfig)
         self.externalPurchaseTokenAPI = ExternalPurchaseTokenAPI(backendConfig: backendConfig)
-        self.virtualCurrenciesAPI = VirtualCurrenciesAPI(backendConfig: backendConfig)
-        self.remoteConfigAPI = RemoteConfigAPI(backendConfig: backendConfig)
 
         self.backend = Backend(lanes: BackendLanes(configuration: backendConfig),
                                customerAPI: customer,
                                identityAPI: self.identity,
                                tokenAPI: self.token,
                                offeringsAPI: self.offerings,
-                               webBillingAPI: self.webBilling,
                                offlineEntitlements: self.offlineEntitlements,
-                               internalAPI: self.internalAPI,
-                               externalPurchaseTokenAPI: self.externalPurchaseTokenAPI,
-                               virtualCurrenciesAPI: self.virtualCurrenciesAPI,
-                               remoteConfigAPI: self.remoteConfigAPI)
+                               externalPurchaseTokenAPI: self.externalPurchaseTokenAPI)
     }
 
     var verificationMode: Configuration.EntitlementVerificationMode {

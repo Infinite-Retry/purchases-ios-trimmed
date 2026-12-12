@@ -58,30 +58,6 @@ final class BackendCheckoutLaneTests: BaseBackendTests {
         expect(self.httpClient.calls).to(beEmpty())
     }
 
-    func testGetWebBillingProductsStillRunsOnSharedClient() {
-        let laneClient = self.createClient(#file)
-        laneClient.disableSnapshotTesting()
-        self.httpClient.disableSnapshotTesting()
-
-        let backend = self.makeBackend(checkoutClient: laneClient)
-
-        self.httpClient.mock(
-            requestPath: .getWebBillingProducts(userId: Self.userID, productIds: Self.productIds),
-            response: .init(statusCode: .success, response: Self.noProductsResponse)
-        )
-
-        waitUntil { completed in
-            backend.webBilling.getWebBillingProducts(
-                appUserID: Self.userID,
-                productIds: Self.productIds,
-                completion: { _ in completed() }
-            )
-        }
-
-        expect(self.httpClient.calls).to(haveCount(1))
-        expect(laneClient.calls).to(beEmpty())
-    }
-
 }
 
 private extension BackendCheckoutLaneTests {
