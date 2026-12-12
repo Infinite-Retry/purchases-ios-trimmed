@@ -214,24 +214,6 @@ class PurchasesOrchestratorCommonTests: BasePurchasesOrchestratorTests {
     }
 
     // MARK: - Diagnostics
-    @available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *)
-    func testSyncingDiagnosticsOnInitialization() throws {
-        let mockDiagnosticsSynchronizer = MockDiagnosticsSynchronizer()
-        let transactionListener = MockStoreKit2TransactionListener()
-        let storeKit2ObserverModePurchaseDetector = MockStoreKit2ObserverModePurchaseDetector()
-        let storeKit2ProductPurchaser = MockStoreKit2ProductPurchaser()
-
-        self.setUpOrchestrator(storeKit2TransactionListener: transactionListener,
-                               storeKit2StorefrontListener: StoreKit2StorefrontListener(
-                                delegate: nil,
-                                userDefaults: nil
-                               ),
-                               storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchaseDetector,
-                               storeKit2ProductPurchaser: storeKit2ProductPurchaser,
-                               diagnosticsSynchronizer: mockDiagnosticsSynchronizer)
-        expect(self.orchestrator.diagnosticsSynchronizer).toNot(beNil())
-        expect(mockDiagnosticsSynchronizer.invokedSyncDiagnosticsIfNeeded).toEventually(beTrue())
-    }
 
     // MARK: - Web purchase redemption
 

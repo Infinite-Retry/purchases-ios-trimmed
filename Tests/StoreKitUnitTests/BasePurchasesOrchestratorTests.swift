@@ -45,9 +45,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
     var mockStoreMessagesHelper: MockStoreMessagesHelper!
     var mockWinBackOfferEligibilityCalculator: MockWinBackOfferEligibilityCalculator!
     var mockTransactionFetcher: MockStoreKit2TransactionFetcher!
-    private var eventsManager: EventsManagerType!
     var storeKit2ProductPurchaser: StoreKit2ProductPurchaser!
-    var webPurchaseRedemptionHelper: MockWebPurchaseRedemptionHelper!
     var mockDiagnosticsTracker: DiagnosticsTrackerType!
     var mockLocalTransactionMetadataStore: MockLocalTransactionMetadataStore!
 
@@ -55,13 +53,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
     static let eventTimestamp2: Date = .init(timeIntervalSince1970: 1694022321)
     var mockDateProvider = MockDateProvider(stubbedNow: eventTimestamp1,
                                             subsequentNows: eventTimestamp2)
-
-    @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    var mockEventsManager: MockEventsManager {
-        get throws {
-            return try XCTUnwrap(self.eventsManager as? MockEventsManager)
-        }
-    }
 
     var orchestrator: PurchasesOrchestrator!
 
@@ -86,10 +77,8 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.backend = MockBackend()
         self.offerings = try XCTUnwrap(self.backend.offerings as? MockOfferingsAPI)
         if #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *) {
-            self.eventsManager = MockEventsManager()
             self.mockDiagnosticsTracker = MockDiagnosticsTracker()
         } else {
-            self.eventsManager = nil
             self.mockDiagnosticsTracker = nil
         }
 
@@ -139,7 +128,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         self.notificationCenter = MockNotificationCenter()
         let identityManager = MockIdentityManager(mockAppUserID: "test-user-id",
                                                   mockDeviceCache: self.deviceCache)
-        self.webPurchaseRedemptionHelper = MockWebPurchaseRedemptionHelper()
         self.setUpStoreKit1Wrapper()
         self.setUpAttribution()
         self.setUpOrchestrator()
@@ -216,9 +204,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             storeMessagesHelper: self.mockStoreMessagesHelper,
             diagnosticsTracker: self.mockDiagnosticsTracker,
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
-            eventsManager: self.eventsManager,
             storeKit2ProductPurchaser: storeKit2ProductPurchaser ?? self.storeKit2ProductPurchaser,
-            webPurchaseRedemptionHelper: self.webPurchaseRedemptionHelper,
             dateProvider: self.mockDateProvider)
         self.storeKit1Wrapper.delegate = self.orchestrator
     }
@@ -229,7 +215,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
         storeKit2StorefrontListener: StoreKit2StorefrontListener,
         storeKit2ObserverModePurchaseDetector: StoreKit2ObserverModePurchaseDetectorType,
         storeKit2ProductPurchaser: StoreKit2ProductPurchaserType,
-        diagnosticsSynchronizer: DiagnosticsSynchronizerType? = nil,
         diagnosticsTracker: DiagnosticsTrackerType? = nil
     ) {
         self.orchestrator = PurchasesOrchestrator(
@@ -256,11 +241,8 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             storeKit2ObserverModePurchaseDetector: storeKit2ObserverModePurchaseDetector,
             storeKit2ProductPurchaser: storeKit2ProductPurchaser,
             storeMessagesHelper: self.mockStoreMessagesHelper,
-            diagnosticsSynchronizer: diagnosticsSynchronizer,
             diagnosticsTracker: diagnosticsTracker,
             winBackOfferEligibilityCalculator: self.mockWinBackOfferEligibilityCalculator,
-            eventsManager: self.eventsManager,
-            webPurchaseRedemptionHelper: self.webPurchaseRedemptionHelper,
             dateProvider: self.mockDateProvider
         )
         self.storeKit1Wrapper.delegate = self.orchestrator
