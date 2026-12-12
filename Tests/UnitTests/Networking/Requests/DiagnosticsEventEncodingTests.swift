@@ -30,7 +30,6 @@ class DiagnosticsEventEncodingTests: TestCase {
             endpointName: HTTPRequest.Path.logIn.name,
             host: "api.revenuecat.com",
             responseTime: 3,
-            storeKitVersion: .storeKit1,
             successful: true,
             responseCode: 200,
             backendErrorCode: 500,

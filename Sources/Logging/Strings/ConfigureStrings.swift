@@ -39,8 +39,6 @@ enum ConfigureStrings {
 
     case record_purchase_requires_purchases_made_by_my_app
 
-    case sk2_required
-
     case sk2_invalid_inapp_purchase_key
 }
 
@@ -93,11 +91,7 @@ extension ConfigureStrings: LogMessage {
 
         case .record_purchase_requires_purchases_made_by_my_app:
             return "Attempted to manually handle transactions with purchasesAreCompletedBy not set to .myApp. " +
-            "You must use `.with(purchasesAreCompletedBy: .myApp, storeKitVersion: .storeKit2)` " +
-            "when configuring the SDK."
-
-        case .sk2_required:
-            return "StoreKit 2 must be enabled. You must use `.with(storeKitVersion: .storeKit2)` " +
+            "You must use `.with(purchasesAreCompletedBy: .myApp)` " +
             "when configuring the SDK."
 
         case .sk2_invalid_inapp_purchase_key:

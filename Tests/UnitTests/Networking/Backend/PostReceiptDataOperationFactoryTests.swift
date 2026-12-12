@@ -28,7 +28,6 @@ class PostReceiptDataOperationFactoryTests: TestCase {
             platformInfo: nil,
             finishTransactions: true,
             storefrontProvider: MockStorefrontProvider(),
-            storeKitVersion: .default,
             apiKey: "test_key",
             responseVerificationMode: .disabled,
             deviceIdentifierCollectionMode: .automatic,

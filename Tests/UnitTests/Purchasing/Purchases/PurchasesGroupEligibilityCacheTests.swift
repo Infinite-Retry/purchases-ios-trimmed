@@ -14,8 +14,6 @@ import XCTest
 
 class PurchasesGroupEligibilityCacheTests: BasePurchasesTests {
 
-    override var storeKitVersion: StoreKitVersion { .storeKit2 }
-
     override func setUpWithError() throws {
         try super.setUpWithError()
         self.backend.overrideCustomerInfoResult = .success(.emptyInfo)

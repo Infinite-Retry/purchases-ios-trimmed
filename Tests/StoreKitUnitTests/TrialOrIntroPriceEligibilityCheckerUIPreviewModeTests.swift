@@ -26,12 +26,11 @@ class TrialOrIntroPriceEligibilityCheckerUIPreviewModeTests: StoreKitConfigTestC
     private var mockProductsManager: MockProductsManager!
     private var mockSystemInfo: MockSystemInfo!
 
-    private func setupUIPreviewMode(storeKitVersion: StoreKitVersion) throws {
+    private func setupUIPreviewMode() throws {
         let platformInfo = Purchases.PlatformInfo(flavor: "xyz", version: "123")
         self.mockSystemInfo = MockSystemInfo(platformInfo: platformInfo,
                                              finishTransactions: true,
-                                             uiPreviewMode: true,
-                                             storeKitVersion: storeKitVersion)
+                                             uiPreviewMode: true)
         self.mockProductsManager = MockProductsManager(diagnosticsTracker: nil,
                                                        systemInfo: mockSystemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
@@ -51,7 +50,7 @@ class TrialOrIntroPriceEligibilityCheckerUIPreviewModeTests: StoreKitConfigTestC
     }
 
     func testSK2CheckEligibilityInPreviewModeDoesNothing() async throws {
-        try setupUIPreviewMode(storeKitVersion: .storeKit2)
+        try setupUIPreviewMode()
 
         let productIdentifiers: Set<String> = ["com.test.product1", "com.test.product2"]
 
@@ -64,7 +63,7 @@ class TrialOrIntroPriceEligibilityCheckerUIPreviewModeTests: StoreKitConfigTestC
     }
 
     func testCachingWrapperInSK2PreviewModeSkipsProductAndGroupLookups() async throws {
-        try self.setupUIPreviewMode(storeKitVersion: .storeKit2)
+        try self.setupUIPreviewMode()
         let caching = CachingTrialOrIntroPriceEligibilityChecker(checker: self.trialOrIntroPriceEligibilityChecker)
         for _ in 0..<2 {
             let result = await withCheckedContinuation { continuation in

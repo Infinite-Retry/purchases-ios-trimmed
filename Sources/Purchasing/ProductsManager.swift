@@ -54,14 +54,12 @@ class ProductsManager: NSObject, ProductsManagerType {
     func products(withIdentifiers identifiers: Set<String>, completion: @escaping Completion) {
         let startTime = self.dateProvider.now()
 
-        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *),
-           self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable {
+        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
             self.sk2Products(withIdentifiers: identifiers) { result in
                 let notFoundProducts = identifiers.subtracting(result.value?.map(\.id) ?? [])
                 self.trackProductsRequestIfNeeded(startTime,
                                                   requestedProductIds: identifiers,
                                                   notFoundProductIds: notFoundProducts,
-                                                  storeKitVersion: .storeKit2,
                                                   error: result.error)
 
                 switch result {
@@ -105,7 +103,6 @@ private extension ProductsManager {
     func trackProductsRequestIfNeeded(_ startTime: Date,
                                       requestedProductIds: Set<String>,
                                       notFoundProductIds: Set<String>,
-                                      storeKitVersion: StoreKitVersion,
                                       error: PurchasesError?) {
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *),
            let diagnosticsTracker = self.diagnosticsTracker {
@@ -115,7 +112,6 @@ private extension ProductsManager {
             let errorCode = error?.errorCode
             let storeKitErrorDescription = StoreKitErrorUtils.extractStoreKitErrorDescription(from: error)
             diagnosticsTracker.trackProductsRequest(wasSuccessful: error == nil,
-                                                    storeKitVersion: storeKitVersion,
                                                     errorMessage: errorMessage,
                                                     errorCode: errorCode,
                                                     storeKitErrorDescription: storeKitErrorDescription,

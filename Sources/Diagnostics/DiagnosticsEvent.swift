@@ -100,7 +100,6 @@ struct DiagnosticsEvent: Codable, Equatable {
         let endpointName: String?
         let host: String?
         let responseTimeMillis: Int?
-        let storeKitVersion: String?
         let successful: Bool?
         let responseCode: Int?
         let backendErrorCode: Int?
@@ -143,7 +142,6 @@ struct DiagnosticsEvent: Codable, Equatable {
              endpointName: String? = nil,
              host: String? = nil,
              responseTime: TimeInterval? = nil,
-             storeKitVersion: StoreKitVersion? = nil,
              successful: Bool? = nil,
              responseCode: Int? = nil,
              backendErrorCode: Int? = nil,
@@ -185,7 +183,6 @@ struct DiagnosticsEvent: Codable, Equatable {
             self.endpointName = endpointName
             self.host = host
             self.responseTimeMillis = responseTime.map { Int($0 * 1000) }
-            self.storeKitVersion = storeKitVersion.map { "store_kit_\($0.debugDescription)" }
             self.successful = successful
             self.responseCode = responseCode
             self.backendErrorCode = backendErrorCode

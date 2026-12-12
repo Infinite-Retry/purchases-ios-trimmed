@@ -24,9 +24,7 @@ final class WinBackOfferEligibilityCalculatorTests: TestCase {
         try super.setUpWithError()
         try AvailabilityChecks.iOS18APIAvailableOrSkipTest()
 
-        self.calculator = WinBackOfferEligibilityCalculator(
-            systemInfo: MockSystemInfo(finishTransactions: true, storeKitVersion: .storeKit2)
-        )
+        self.calculator = WinBackOfferEligibilityCalculator()
     }
 
     func testReturnsEmptyForProductWithoutSubscriptionInfo() async {

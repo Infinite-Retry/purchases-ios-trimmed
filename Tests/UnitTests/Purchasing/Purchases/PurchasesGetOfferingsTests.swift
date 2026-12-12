@@ -172,7 +172,6 @@ class PurchasesGetOfferingsTests: BasePurchasesTests {
     func testFirstInitializationInUIPreviewModeDoesGetOfferingsIfAppActive() {
         self.systemInfo = MockSystemInfo(finishTransactions: true,
                                          uiPreviewMode: true,
-                                         storeKitVersion: self.storeKitVersion,
                                          clock: self.clock)
         self.systemInfo.stubbedIsApplicationBackgrounded = false
         self.setupPurchases()
@@ -183,7 +182,6 @@ class PurchasesGetOfferingsTests: BasePurchasesTests {
     func testFirstInitializationInUIPreviewModeDoesNotGetOfferingsIfAppBackgrounded() {
         self.systemInfo = MockSystemInfo(finishTransactions: true,
                                          uiPreviewMode: true,
-                                         storeKitVersion: self.storeKitVersion,
                                          clock: self.clock)
         self.systemInfo.stubbedIsApplicationBackgrounded = true
         self.setupPurchases()

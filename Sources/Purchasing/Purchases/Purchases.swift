@@ -310,7 +310,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                      observerMode: Bool = false,
                      platformInfo: PlatformInfo? = Purchases.platformInfo,
                      responseVerificationMode: Signing.ResponseVerificationMode,
-                     storeKitVersion: StoreKitVersion = .default,
                      storeKitTimeout: TimeInterval = Configuration.storeKitRequestTimeoutDefault,
                      networkTimeout: NetworkTimeout = .default,
                      dangerousSettings: DangerousSettings? = nil,
@@ -333,7 +332,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             platformInfo: platformInfo,
             finishTransactions: !observerMode,
             operationDispatcher: operationDispatcher,
-            storeKitVersion: storeKitVersion,
             apiKey: apiKey,
             apiKeyValidationResult: apiKeyValidationResult,
             responseVerificationMode: responseVerificationMode,
@@ -501,7 +499,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
         let winBackOfferEligibilityCalculator: WinBackOfferEligibilityCalculatorType?
         if #available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *) {
-            winBackOfferEligibilityCalculator = WinBackOfferEligibilityCalculator(systemInfo: systemInfo)
+            winBackOfferEligibilityCalculator = WinBackOfferEligibilityCalculator()
         } else {
             winBackOfferEligibilityCalculator = nil
         }
@@ -684,7 +682,7 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         self._authentication.internalDelegate = self
 
         #if os(iOS) || targetEnvironment(macCatalyst) || os(macOS)
-        if #available(iOS 16.4, macOS 14.4, *), systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable {
+        if #available(iOS 16.4, macOS 14.4, *) {
             purchasesOrchestrator.setSK2PurchaseIntentListener(StoreKit2PurchaseIntentListener())
         }
         #endif
@@ -1493,8 +1491,7 @@ public extension Purchases {
                 observerMode: configuration.observerMode,
                 platformInfo: configuration.platformInfo,
                 responseVerificationMode: configuration.responseVerificationMode,
-                storeKitVersion: configuration.storeKitVersion,
-                storeKitTimeout: configuration.storeKit1Timeout,
+                storeKitTimeout: configuration.storeKitTimeout,
                 networkTimeout: configuration.networkTimeout,
                 dangerousSettings: configuration.dangerousSettings,
                 useExternalPurchaseCustomLinks: configuration.useExternalPurchaseCustomLinks,
@@ -1583,8 +1580,7 @@ public extension Purchases {
     @discardableResult static func configure(withAPIKey apiKey: String, appUserID: String?) -> Purchases {
         Self.configure(withAPIKey: apiKey,
                        appUserID: appUserID,
-                       purchasesAreCompletedBy: .revenueCat,
-                       storeKitVersion: .default)
+                       purchasesAreCompletedBy: .revenueCat)
     }
 
     @available(*, deprecated, message: """
@@ -1597,13 +1593,12 @@ public extension Purchases {
         Logger.warn(Strings.identity.logging_in_with_static_string)
         return Self.configure(withAPIKey: apiKey,
                               appUserID: "\(appUserID)",
-                              purchasesAreCompletedBy: .revenueCat,
-                              storeKitVersion: .default)
+                              purchasesAreCompletedBy: .revenueCat)
     }
 
     /**
-     * Configures an instance of the Purchases SDK with a specified API key, app user ID, purchasesAreCompletedBy
-     * setting, and StoreKit version.
+     * Configures an instance of the Purchases SDK with a specified API key, app user ID and purchasesAreCompletedBy
+     * setting.
      *
      * Use this constructor if you want to set purchasesAreCompletedBy. The instance of the Purchases SDK
      * will be set as a singleton. You should access the singleton instance using ``Purchases/shared``.
@@ -1618,25 +1613,21 @@ public extension Purchases {
      *  if you have your own IAP implementation and want to use only RevenueCat's backend.
      *  Default is ``PurchasesAreCompletedBy/revenueCat``.
      *
-     * - Parameter storeKitVersion: The StoreKit version Purchases will use to process your purchases.
-     *
      * - Returns: An instantiated ``Purchases`` object that has been set as a singleton.
      *
-     * - Warning: If purchasesAreCompletedBy is ``PurchasesAreCompletedBy/myApp``
-     * and storeKitVersion is ``StoreKitVersion/storeKit2``, ensure that you're
+     * - Warning: If purchasesAreCompletedBy is ``PurchasesAreCompletedBy/myApp``, ensure that you're
      * calling ``Purchases/recordPurchase(_:)`` after making a purchase.
      */
     @_disfavoredOverload
-    @objc(configureWithAPIKey:appUserID:purchasesAreCompletedBy:storeKitVersion:)
+    @objc(configureWithAPIKey:appUserID:purchasesAreCompletedBy:)
     @discardableResult static func configure(withAPIKey apiKey: String,
                                              appUserID: String?,
-                                             purchasesAreCompletedBy: PurchasesAreCompletedBy,
-                                             storeKitVersion: StoreKitVersion) -> Purchases {
+                                             purchasesAreCompletedBy: PurchasesAreCompletedBy) -> Purchases {
         return Self.configure(
             with: Configuration
                 .builder(withAPIKey: apiKey)
                 .with(appUserID: appUserID)
-                .with(purchasesAreCompletedBy: purchasesAreCompletedBy, storeKitVersion: storeKitVersion)
+                .with(purchasesAreCompletedBy: purchasesAreCompletedBy)
                 .build()
         )
     }
@@ -1649,15 +1640,14 @@ public extension Purchases {
     // swiftlint:disable:next missing_docs
     @discardableResult static func configure(withAPIKey apiKey: String,
                                              appUserID: StaticString,
-                                             purchasesAreCompletedBy: PurchasesAreCompletedBy,
-                                             storeKitVersion: StoreKitVersion) -> Purchases {
+                                             purchasesAreCompletedBy: PurchasesAreCompletedBy) -> Purchases {
         Logger.warn(Strings.identity.logging_in_with_static_string)
 
         return Self.configure(
             with: Configuration
                 .builder(withAPIKey: apiKey)
                 .with(appUserID: "\(appUserID)")
-                .with(purchasesAreCompletedBy: purchasesAreCompletedBy, storeKitVersion: storeKitVersion)
+                .with(purchasesAreCompletedBy: purchasesAreCompletedBy)
                 .build()
         )
     }
@@ -1768,7 +1758,6 @@ public extension Purchases {
         applicationSupportDirectory: URL? = nil,
         platformInfo: PlatformInfo?,
         responseVerificationMode: Signing.ResponseVerificationMode,
-        storeKitVersion: StoreKitVersion,
         storeKitTimeout: TimeInterval,
         networkTimeout: NetworkTimeout,
         dangerousSettings: DangerousSettings?,
@@ -1787,7 +1776,6 @@ public extension Purchases {
                   observerMode: observerMode,
                   platformInfo: platformInfo,
                   responseVerificationMode: responseVerificationMode,
-                  storeKitVersion: storeKitVersion,
                   storeKitTimeout: storeKitTimeout,
                   networkTimeout: networkTimeout,
                   dangerousSettings: dangerousSettings,
@@ -1828,20 +1816,9 @@ extension Purchases: PurchasesOrchestratorDelegate {
     func readyForPromotedProduct(_ product: StoreProduct,
                                  purchase startPurchase: @escaping StartPurchaseBlock) {
 
-        switch self.systemInfo.storeKitVersion.effectiveVersion {
-        case .storeKit1:
-            // Calling the delegate method on the main actor causes test failures on iOS 14-16, so instead
-            // we dispatch to the main thread, which doesn't cause the failures.
-            OperationDispatcher.default.dispatchOnMainThread {
-                self.delegate?.purchases?(self, readyForPromotedProduct: product, purchase: startPurchase)
-            }
-        case .storeKit2:
-            // Ensure that the delegate method is called on the main actor for StoreKit 2.
-            OperationDispatcher.default.dispatchOnMainActor {
-                self.delegate?.purchases?(self, readyForPromotedProduct: product, purchase: startPurchase)
-            }
+        OperationDispatcher.default.dispatchOnMainActor {
+            self.delegate?.purchases?(self, readyForPromotedProduct: product, purchase: startPurchase)
         }
-
     }
 
 #if os(iOS) || targetEnvironment(macCatalyst) || VISION_OS
@@ -1993,10 +1970,6 @@ extension Purchases: InternalPurchasesType {
 internal typealias NewErrorUtils = ErrorUtils
 
 internal extension Purchases {
-
-    var isStoreKit2EnabledAndAvailable: Bool {
-        return self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
-    }
 
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
 

@@ -66,8 +66,7 @@ class TrialOrIntroPriceEligibilityCheckerSK2Tests: StoreKitConfigTestCase {
         try super.setUpWithError()
         let platformInfo = Purchases.PlatformInfo(flavor: "xyz", version: "123")
         mockSystemInfo = MockSystemInfo(platformInfo: platformInfo,
-                                        finishTransactions: true,
-                                        storeKitVersion: .storeKit2)
+                                        finishTransactions: true)
 
         mockProductsManager = MockProductsManager(
             diagnosticsTracker: nil,
@@ -594,7 +593,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
         expect(mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value).to(haveCount(1))
         let params = mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value[0]
 
-        expect(params.storeKitVersion) == .storeKit2
         expect(params.requestedProductIds) == productIds
         expect(params.eligibilityUnknownCount) == 0
         expect(params.eligibilityIneligibleCount) == 0
@@ -623,7 +621,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
         expect(mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value).to(haveCount(1))
         let params = mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value[0]
 
-        expect(params.storeKitVersion) == .storeKit2
         expect(params.requestedProductIds) == productIds
         expect(params.eligibilityUnknownCount) == 2
         expect(params.eligibilityIneligibleCount) == 0
@@ -652,7 +649,6 @@ extension TrialOrIntroPriceEligibilityCheckerSK2Tests {
         expect(mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value).to(haveCount(1))
         let params = mockDiagnosticsTracker.trackedAppleTrialOrIntroEligibilityRequestParams.value[0]
 
-        expect(params.storeKitVersion) == .storeKit2
         expect(params.requestedProductIds) == productIds
         expect(params.eligibilityUnknownCount) == 3
         expect(params.eligibilityIneligibleCount) == 0

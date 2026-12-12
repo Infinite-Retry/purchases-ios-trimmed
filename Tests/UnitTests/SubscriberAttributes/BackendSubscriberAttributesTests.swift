@@ -53,7 +53,6 @@ class BackendSubscriberAttributesTests: TestCase {
         platformInfo: .init(flavor: "Unity", version: "2.3.3"),
         finishTransactions: true,
         storefrontProvider: MockStorefrontProvider(),
-        storeKitVersion: .versionForTests,
         apiKey: BackendSubscriberAttributesTests.apiKey,
         responseVerificationMode: .disabled,
         deviceIdentifierCollectionMode: .automatic,
@@ -662,14 +661,3 @@ class BackendSubscriberAttributesTests: TestCase {
 
 }
 
-private extension StoreKitVersion {
-
-    // Need to force StoreKit 1 because we use iOS 13 snapshots
-    // for watchOS tests which contain StoreKit 1 headers
-    #if os(watchOS)
-    static let versionForTests = StoreKitVersion.storeKit1
-    #else
-    static let versionForTests = StoreKitVersion.default
-    #endif
-
-}

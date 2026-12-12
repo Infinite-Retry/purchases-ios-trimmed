@@ -24,7 +24,6 @@
     "response_code" : 200,
     "response_time_millis" : 3000,
     "sk_error_description" : "test_skErrorDescription",
-    "store_kit_version" : "store_kit_1",
     "successful" : true,
     "verification_device_clock_offset_minutes" : -120,
     "verification_failure_reason" : "PAYLOAD_SIGNATURE_MISMATCH",

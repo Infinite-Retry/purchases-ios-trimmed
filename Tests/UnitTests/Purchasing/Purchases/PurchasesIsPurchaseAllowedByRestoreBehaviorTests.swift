@@ -20,8 +20,6 @@ import XCTest
 // swiftlint:disable:next type_name
 final class PurchasesIsPurchaseAllowedByRestoreBehaviorSK2Tests: BasePurchasesTests {
 
-    override var storeKitVersion: StoreKitVersion { .storeKit2 }
-
     override func setUpWithError() throws {
         try super.setUpWithError()
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
@@ -75,29 +73,6 @@ final class PurchasesIsPurchaseAllowedByRestoreBehaviorSK2Tests: BasePurchasesTe
         let result = try await self.purchasesOrchestrator.isPurchaseAllowedByRestoreBehavior()
 
         expect(result) == false
-    }
-
-}
-
-@available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-// swiftlint:disable:next type_name
-final class PurchasesIsPurchaseAllowedByRestoreBehaviorSK1Tests: BasePurchasesTests {
-
-    override var storeKitVersion: StoreKitVersion { .storeKit1 }
-
-    override func setUpWithError() throws {
-        try super.setUpWithError()
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-        self.setupPurchases()
-    }
-
-    func testIsPurchaseAllowedThrowsForStoreKit1() async {
-        do {
-            _ = try await self.purchasesOrchestrator.isPurchaseAllowedByRestoreBehavior()
-            XCTFail("Expected error for StoreKit 1")
-        } catch {
-            // Expected
-        }
     }
 
 }

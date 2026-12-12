@@ -13,20 +13,6 @@
 
 @available(iOS 18.0, macOS 15.0, tvOS 18.0, watchOS 11.0, visionOS 2.0, *)
 final class WinBackOfferEligibilityCalculator: Sendable {
-
-    // MARK: - Properties
-    private let systemInfo: SystemInfo
-
-    // MARK: - Initialization
-
-    /// Creates an instance of `SK2WinBackOfferEligibilityCalculator`.
-    ///
-    /// - Parameter systemInfo: An instance of `SystemInfo` providing information about the system environment.
-    init(
-        systemInfo: SystemInfo
-    ) {
-        self.systemInfo = systemInfo
-    }
 }
 
 // MARK: - WinBackOfferEligibilityCalculator Conformance
@@ -49,10 +35,6 @@ extension WinBackOfferEligibilityCalculator {
     ) async throws -> [WinBackOffer] {
 
         #if compiler(>=6.0)
-        guard self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable else {
-            throw ErrorUtils.featureNotSupportedWithStoreKit1Error()
-        }
-
         guard let product = self.storeKitWinBackEligibilityProduct(from: product) else {
             return []
         }

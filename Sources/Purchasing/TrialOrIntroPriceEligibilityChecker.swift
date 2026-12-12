@@ -66,11 +66,8 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
         let didCheckStoreKit = Atomic(false)
         let result: [String: IntroEligibility]
         let checkError: Error?
-        let storeKitVersion: StoreKitVersion
 
-        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *),
-           self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable {
-            storeKitVersion = .storeKit2
+        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
             do {
                 result = try await self.sk2CheckEligibility(productIdentifiers) { groupID in
                     didCheckStoreKit.value = true
@@ -83,17 +80,15 @@ class TrialOrIntroPriceEligibilityChecker: TrialOrIntroPriceEligibilityCheckerTy
                 checkError = error
             }
         } else {
-            storeKitVersion = .storeKit2
             result = productIdentifiers.dictionaryWithValues { _ in IntroEligibility(eligibilityStatus: .unknown) }
             checkError = nil
         }
 
-        if storeKitVersion == .storeKit1 || didCheckStoreKit.value || checkError != nil {
+        if didCheckStoreKit.value || checkError != nil {
             self.trackTrialOrIntroEligibilityRequestIfNeeded(startTime: startTime,
                                                              requestedProductIds: productIdentifiers,
                                                              result: result,
-                                                             error: checkError,
-                                                             storeKitVersion: storeKitVersion)
+                                                             error: checkError)
         }
         return result
     }
@@ -188,8 +183,7 @@ private extension TrialOrIntroPriceEligibilityChecker {
     func trackTrialOrIntroEligibilityRequestIfNeeded(startTime: Date,
                                                      requestedProductIds: Set<String>,
                                                      result: [String: IntroEligibility],
-                                                     error: Error?,
-                                                     storeKitVersion: StoreKitVersion) {
+                                                     error: Error?) {
         guard #available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *),
               let diagnosticsTracker = self.diagnosticsTracker else {
             return
@@ -228,8 +222,7 @@ private extension TrialOrIntroPriceEligibilityChecker {
 
         let responseTime = self.dateProvider.now().timeIntervalSince(startTime)
 
-        diagnosticsTracker.trackAppleTrialOrIntroEligibilityRequest(storeKitVersion: storeKitVersion,
-                                                                    requestedProductIds: requestedProductIds,
+        diagnosticsTracker.trackAppleTrialOrIntroEligibilityRequest(requestedProductIds: requestedProductIds,
                                                                     eligibilityUnknownCount: unknownCount,
                                                                     eligibilityIneligibleCount: ineligibleCount,
                                                                     eligibilityEligibleCount: eligibleCount,

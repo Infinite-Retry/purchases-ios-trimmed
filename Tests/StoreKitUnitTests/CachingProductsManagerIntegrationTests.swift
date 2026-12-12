@@ -24,7 +24,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
             throw XCTSkip("Required API is not available for this test.")
         }
 
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
 
         let receivedProducts = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
             manager.products(withIdentifiers: Set([Self.productID]), completion: completed)
@@ -42,7 +42,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
             throw XCTSkip("Required API is not available for this test.")
         }
 
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
 
         _ = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
             manager.products(withIdentifiers: Set([Self.productID]), completion: completed)
@@ -61,7 +61,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     @available(iOS 16.0, tvOS 16.0, macOS 13.0, watchOS 9.0, *)
     func testEligibilityReusesGeneralProductFetch() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let checker = self.createEligibilityChecker(manager: manager)
         _ = try await manager.products(withIdentifiers: [Self.productID])
 
@@ -73,7 +73,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     @available(iOS 16.0, tvOS 16.0, macOS 13.0, watchOS 9.0, *)
     func testGeneralProductsReuseEligibilityProductFetch() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let checker = self.createEligibilityChecker(manager: manager)
         _ = try await checker.sk2CheckEligibility([Self.productID])
 
@@ -85,7 +85,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     @available(iOS 16.0, tvOS 16.0, macOS 13.0, watchOS 9.0, *)
     func testUnexpectedSK1ProductDoesNotProduceSK2Eligibility() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let sk1Product = StoreProduct.mock(Self.productID)
         manager.cache(sk1Product)
         let checker = self.createEligibilityChecker(manager: manager)
@@ -99,7 +99,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     func testExplicitlyCachedSK2ProductIsAvailableToEligibility() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
         let product = try await self.fetchSk2StoreProduct()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         manager.cache(product)
         let checker = self.createEligibilityChecker(manager: manager)
 
@@ -113,7 +113,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     @available(iOS 16.0, tvOS 16.0, macOS 13.0, watchOS 9.0, *)
     func testClearingCacheInvalidatesProductsUsedByEligibility() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let checker = self.createEligibilityChecker(manager: manager)
         _ = try await manager.products(withIdentifiers: [Self.productID])
         _ = try await checker.sk2CheckEligibility([Self.productID])
@@ -126,7 +126,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     @available(iOS 16.0, tvOS 16.0, macOS 13.0, watchOS 9.0, *)
     func testEligibilityFetchesOnlyProductsMissingFromCache() async throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let checker = self.createEligibilityChecker(manager: manager)
         _ = try await manager.products(withIdentifiers: [Self.productID])
 
@@ -172,7 +172,7 @@ class CachingProductsManagerIntegrationTests: StoreKitConfigTestCase {
     func testSharingProductsPreservesBillingPlanMetadataForEligibility() async throws {
         try AvailabilityChecks.iOS264APIAvailableOrSkipTest()
         guard #available(iOS 26.4, tvOS 26.4, watchOS 26.4, macOS 26.4, *) else { return }
-        let manager = Self.createManager(.storeKit2)
+        let manager = Self.createManager()
         let baseID = Self.productIDWithBillingPlans
         let planID = "\(baseID):monthly"
         let products = try await manager.products(withIdentifiers: [baseID, planID])
@@ -196,7 +196,7 @@ private extension CachingProductsManagerIntegrationTests {
     func createDeferredFetcher(result: Result<Set<StoreProduct>, PurchasesError>) -> MockProductsManager {
         let fetcher = MockProductsManager(
             diagnosticsTracker: nil,
-            systemInfo: MockSystemInfo(finishTransactions: true, storeKitVersion: .storeKit2),
+            systemInfo: MockSystemInfo(finishTransactions: true),
             requestTimeout: Self.requestTimeout
         )
         fetcher.stubbedProductsCompletionResult = result
@@ -205,7 +205,7 @@ private extension CachingProductsManagerIntegrationTests {
     }
 
     func createEligibilityChecker(manager: ProductsManagerType) -> TrialOrIntroPriceEligibilityChecker {
-        let systemInfo = MockSystemInfo(finishTransactions: true, storeKitVersion: .storeKit2)
+        let systemInfo = MockSystemInfo(finishTransactions: true)
         return TrialOrIntroPriceEligibilityChecker(
             systemInfo: systemInfo,
             backend: MockBackend(),
@@ -217,14 +217,13 @@ private extension CachingProductsManagerIntegrationTests {
         )
     }
 
-    static func createManager(_ storeKitVersion: StoreKitVersion) -> ProductsManagerType {
+    static func createManager() -> ProductsManagerType {
         return CachingProductsManager(
             manager:
                 ProductsManager(
                     diagnosticsTracker: nil,
                     systemInfo: MockSystemInfo(
-                        finishTransactions: true,
-                        storeKitVersion: storeKitVersion
+                        finishTransactions: true
                     ),
                     requestTimeout: Self.requestTimeout
                 )

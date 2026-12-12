@@ -91,7 +91,7 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         let networkTimeoutSeconds: TimeInterval = 9
         let configurationBuilder = Configuration.Builder(withAPIKey: "")
             .with(networkTimeout: networkTimeoutSeconds)
-            .with(storeKit1Timeout: networkTimeoutSeconds)
+            .with(storeKitTimeout: networkTimeoutSeconds)
         let purchases = Purchases.configure(with: configurationBuilder.build())
 
         expect(purchases.networkTimeout) == networkTimeoutSeconds
@@ -131,8 +131,7 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         let nonStaticString = String(123)
         let purchases = Purchases.configure(withAPIKey: "",
                                             appUserID: nonStaticString,
-                                            purchasesAreCompletedBy: .myApp,
-                                            storeKitVersion: .storeKit2)
+                                            purchasesAreCompletedBy: .myApp)
         expect(Purchases.shared) === purchases
         expect(Purchases.shared.finishTransactions) == false
         expect(Purchases.shared.purchasesAreCompletedBy) == .myApp
@@ -143,8 +142,7 @@ class PurchasesConfiguringTests: BasePurchasesTests {
         let nonStaticString = String(123)
         let purchases = Purchases.configure(withAPIKey: "",
                                             appUserID: nonStaticString,
-                                            purchasesAreCompletedBy: .revenueCat,
-                                            storeKitVersion: .storeKit2)
+                                            purchasesAreCompletedBy: .revenueCat)
         expect(Purchases.shared) === purchases
         expect(Purchases.shared.finishTransactions) == true
         expect(Purchases.shared.purchasesAreCompletedBy) == .revenueCat
@@ -411,8 +409,7 @@ class PurchasesConfiguringTests: BasePurchasesTests {
     func testSetsPaymentQueueWrapperDelegateToPaymentQueueWrapperIfSK1IsNotEnabled() throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
 
-        self.systemInfo = MockSystemInfo(finishTransactions: false,
-                                         storeKitVersion: .storeKit2)
+        self.systemInfo = MockSystemInfo(finishTransactions: false)
 
         self.setupPurchases()
 
@@ -569,18 +566,9 @@ class PurchasesConfiguringTests: BasePurchasesTests {
     }
 
     // MARK: StoreKit2PurchaseIntentListener Configuration Tests
-    func testDoesntSetPurchasesOrchestratorStoreKit2PurchaseIntentListenerIfSK1IsEnabled() {
-        self.systemInfo = MockSystemInfo(finishTransactions: false,
-                                         storeKitVersion: .storeKit1)
-
-        self.setupPurchases()
-
-        expect(self.purchasesOrchestrator._storeKit2PurchaseIntentListener).to(beNil())
-    }
 
     func testSetsPurchasesOrchestratorStoreKit2PurchaseIntentListenerIfSK2IsEnabled() async {
-        self.systemInfo = MockSystemInfo(finishTransactions: false,
-                                         storeKitVersion: .storeKit2)
+        self.systemInfo = MockSystemInfo(finishTransactions: false)
 
         self.setupPurchases()
 
@@ -598,7 +586,6 @@ class PurchasesConfiguringTests: BasePurchasesTests {
     func testNoCustomerInfoFetchInUIPreviewModeOnDidBecomeActive() async {
         self.systemInfo = MockSystemInfo(finishTransactions: true,
                                          uiPreviewMode: true,
-                                         storeKitVersion: self.storeKitVersion,
                                          clock: self.clock)
         self.setupPurchases()
 
@@ -615,7 +602,7 @@ class PurchasesConfiguringTests: BasePurchasesTests {
   ) -> Purchases {
         return Purchases.configure(
             with: .init(withAPIKey: "")
-                .with(purchasesAreCompletedBy: purchasesAreCompletedBy, storeKitVersion: .storeKit1)
+                .with(purchasesAreCompletedBy: purchasesAreCompletedBy)
                 .with(dangerousSettings: dangerousSettings)
                 .with(appUserID: appUserID)
         )

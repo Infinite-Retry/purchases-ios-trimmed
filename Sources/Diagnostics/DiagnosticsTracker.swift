@@ -29,7 +29,6 @@ protocol DiagnosticsTrackerType: Sendable {
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func trackProductsRequest(wasSuccessful: Bool,
-                              storeKitVersion: StoreKitVersion,
                               errorMessage: String?,
                               errorCode: Int?,
                               storeKitErrorDescription: String?,
@@ -53,7 +52,6 @@ protocol DiagnosticsTrackerType: Sendable {
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func trackPurchaseAttempt(wasSuccessful: Bool,
-                              storeKitVersion: StoreKitVersion,
                               errorMessage: String?,
                               errorCode: Int?,
                               storeKitErrorDescription: String?,
@@ -148,8 +146,7 @@ protocol DiagnosticsTrackerType: Sendable {
     func trackApplePresentCodeRedemptionSheetRequest()
 
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
-    func trackAppleTrialOrIntroEligibilityRequest(storeKitVersion: StoreKitVersion,
-                                                  requestedProductIds: Set<String>,
+    func trackAppleTrialOrIntroEligibilityRequest(requestedProductIds: Set<String>,
                                                   eligibilityUnknownCount: Int?,
                                                   eligibilityIneligibleCount: Int?,
                                                   eligibilityEligibleCount: Int?,

@@ -172,7 +172,7 @@ class TransactionPosterTests: TestCase {
     func testPostReceiptFromSyncedSK2TransactionSendsJWS() throws {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
 
-        self.setUp(observerMode: false, storeKitVersion: .storeKit2)
+        self.setUp(observerMode: false)
         let jwsRepresentation = UUID().uuidString
         self.mockTransaction = MockStoreTransaction(jwsRepresentation: jwsRepresentation)
 
@@ -689,11 +689,9 @@ class TransactionPosterTests: TestCase {
 private extension TransactionPosterTests {
 
     func setUp(observerMode: Bool,
-               storeKitVersion: StoreKitVersion = .default,
                apiKeyValidationResult: Configuration.APIKeyValidationResult = .validApplePlatform) {
         self.operationDispatcher = .init()
         self.systemInfo = .init(finishTransactions: !observerMode,
-                                storeKitVersion: storeKitVersion,
                                 apiKeyValidationResult: apiKeyValidationResult)
         self.productsManager = .init(diagnosticsTracker: nil, systemInfo: self.systemInfo, requestTimeout: 0)
         self.transactionFetcher = .init()

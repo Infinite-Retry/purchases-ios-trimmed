@@ -25,7 +25,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
             throw XCTSkip("Required API is not available for this test.")
         }
 
-        let manager = self.createManager(storeKitVersion: .storeKit2)
+        let manager = self.createManager()
 
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
         let receivedProducts = waitUntilValue(timeout: Self.requestDispatchTimeout) { completed in
@@ -43,9 +43,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     func testFetchProductsWithCompoundIdentifierOnlyRequestsStoreKitProductIdentifier() throws {
         try AvailabilityChecks.iOS264APIAvailableOrSkipTest()
 
-        let manager = self.createManager(
-            storeKitVersion: .storeKit2
-        )
+        let manager = self.createManager()
         self.logger.clearMessages()
 
         let compoundProductIdentifier = "\(Self.productIDWithBillingPlans):monthly"
@@ -71,9 +69,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     func testFetchProductsWithCompoundIdentifierWithBillingPlanDoesNotRequestProductOnUnsupportedOSVersions() throws {
         try AvailabilityChecks.iOS264APINotAvailableOrSkipTest()
 
-        let manager = self.createManager(
-            storeKitVersion: .storeKit2
-        )
+        let manager = self.createManager()
         self.logger.clearMessages()
 
         let compoundProductIdentifier = try XCTUnwrap(
@@ -107,9 +103,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     }
 
     func testFetchProductsWithInvalidCompoundIdentifiersLogsWarning() throws {
-        let manager = self.createManager(
-            storeKitVersion: .storeKit2
-        )
+        let manager = self.createManager()
         self.logger.clearMessages()
 
         let invalidIdentifiers: Set<String> = [
@@ -134,9 +128,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
     }
 
     func testFetchProductsWithValidCompoundIdentifiersDoesNotLogWarning() throws {
-        let manager = self.createManager(
-            storeKitVersion: .storeKit2
-        )
+        let manager = self.createManager()
         self.logger.clearMessages()
 
         let validIdentifiers: Set<String> = [
@@ -159,7 +151,7 @@ class ProductsManagerTests: StoreKitConfigTestCase {
         try AvailabilityChecks.iOS16APIAvailableOrSkipTest()
         try AvailabilityChecks.switchingStorefrontWithSKTestWorksOrSkipTest()
 
-        let manager = self.createManager(storeKitVersion: .storeKit2)
+        let manager = self.createManager()
 
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
         var receivedProducts: Set<StoreProduct>?
@@ -185,14 +177,12 @@ class ProductsManagerTests: StoreKitConfigTestCase {
         expect(unwrappedFirstProduct.currencyCode) == "EUR"
     }
 
-    fileprivate func createManager(storeKitVersion: StoreKitVersion,
-                                   storefront: StorefrontType? = nil,
+    fileprivate func createManager(storefront: StorefrontType? = nil,
                                    diagnosticsTracker: DiagnosticsTrackerType? = nil) -> ProductsManager {
         let platformInfo = Purchases.PlatformInfo(flavor: "xyz", version: "123")
         let systemInfo = MockSystemInfo(
             platformInfo: platformInfo,
-            finishTransactions: true,
-            storeKitVersion: storeKitVersion
+            finishTransactions: true
         )
         systemInfo.stubbedStorefront = storefront
         return ProductsManager(
@@ -239,7 +229,6 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
 
     func testSK2CacheHitsDoNotTrackAdditionalAppleRequests() async throws {
         let manager = CachingProductsManager(manager: self.createManager(
-            storeKitVersion: .storeKit2,
             diagnosticsTracker: self.mockDiagnosticsTracker
         ))
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
@@ -252,7 +241,6 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
 
     func testSK2PartialCacheHitTracksOnlyFetchedIdentifiers() async throws {
         let manager = CachingProductsManager(manager: self.createManager(
-            storeKitVersion: .storeKit2,
             diagnosticsTracker: self.mockDiagnosticsTracker
         ))
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
@@ -267,8 +255,7 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
     }
 
     func testFetchProductsWithIdentifiersSK2TracksCorrectly() throws {
-        let manager = self.createManager(storeKitVersion: .storeKit2,
-                                         diagnosticsTracker: self.mockDiagnosticsTracker)
+        let manager = self.createManager(diagnosticsTracker: self.mockDiagnosticsTracker)
 
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
         let notFoundIdentifier = "unknown_identifier"
@@ -279,7 +266,6 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
         expect(self.mockDiagnosticsTracker.trackedProductsRequestParams.value).toEventually(haveCount(1))
         let params = try XCTUnwrap(self.mockDiagnosticsTracker.trackedProductsRequestParams.value.first)
         expect(params.wasSuccessful) == true
-        expect(params.storeKitVersion) == .storeKit2
         expect(Set(params.requestedProductIds)) == [identifier, notFoundIdentifier]
         expect(Set(params.notFoundProductIds)) == [notFoundIdentifier]
         expect(params.errorMessage).to(beNil())
@@ -299,8 +285,7 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
         try AvailabilityChecks.iOS26APINotAvailableOrSkipTest()
 
         try await self.testSession.setSimulatedError(.generic(.unknown), forAPI: .loadProducts)
-        let manager = self.createManager(storeKitVersion: .storeKit2,
-                                         diagnosticsTracker: self.mockDiagnosticsTracker)
+        let manager = self.createManager(diagnosticsTracker: self.mockDiagnosticsTracker)
 
         let identifier = "com.revenuecat.monthly_4.99.1_week_intro"
         _ = try? await manager.products(withIdentifiers: Set([identifier]))
@@ -314,7 +299,6 @@ class SK2ProductsManagerDiagnosticsTrackingTests: ProductsManagerTests {
         }
         let params = self.mockDiagnosticsTracker.trackedProductsRequestParams.value.first
         expect(params?.wasSuccessful) == false
-        expect(params?.storeKitVersion) == .storeKit2
         expect(params?.errorMessage) == "Products request error: Unable to Complete Request"
         expect(params?.errorCode) == 2
         expect(params?.storeKitErrorDescription) == StoreKitError.unknown.trackingDescription

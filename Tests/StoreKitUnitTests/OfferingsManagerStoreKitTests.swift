@@ -22,8 +22,7 @@ class OfferingsManagerStoreKitTests: StoreKitConfigTestCase {
     var mockDeviceCache: MockDeviceCache!
     let mockOperationDispatcher = MockOperationDispatcher()
     let mockSystemInfo = MockSystemInfo(platformInfo: .init(flavor: "iOS", version: "3.2.1"),
-                                        finishTransactions: true,
-                                        storeKitVersion: .storeKit2)
+                                        finishTransactions: true)
     let mockBackend = MockBackend()
     var mockOfferings: MockOfferingsAPI!
     lazy var mockOfferingsFactory = OfferingsFactory(systemInfo: self.mockSystemInfo)

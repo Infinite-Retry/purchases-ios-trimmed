@@ -170,9 +170,7 @@ final class PurchasesOrchestrator {
         self._storeKit2ObserverModePurchaseDetector = storeKit2ObserverModePurchaseDetector
 
         storeKit2StorefrontListener.delegate = self
-        if systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable {
-            storeKit2StorefrontListener.listenForStorefrontChanges()
-        }
+        storeKit2StorefrontListener.listenForStorefrontChanges()
 
         #if os(iOS) || targetEnvironment(macCatalyst) || VISION_OS
         if #available(iOS 16.0, *), let helper = storeMessagesHelper {
@@ -272,21 +270,6 @@ final class PurchasesOrchestrator {
         }
     }
 
-    func productsFromOptimalStoreKitVersion(withIdentifiers identifiers: [String],
-                                            completion: @escaping ([StoreProduct]) -> Void) {
-        let productIdentifiersSet = Set(identifiers)
-        guard !productIdentifiersSet.isEmpty else {
-            operationDispatcher.dispatchOnMainThread { completion([]) }
-            return
-        }
-
-        productsManager.products(withIdentifiers: productIdentifiersSet) { products in
-            self.operationDispatcher.dispatchOnMainThread {
-                completion(Array(products.value ?? []))
-            }
-        }
-    }
-
     func promotionalOffer(forProductDiscount productDiscount: StoreProductDiscountType,
                           product: StoreProductType,
                           completion: @escaping @Sendable (Result<PromotionalOffer, PurchasesError>) -> Void) {
@@ -304,8 +287,7 @@ final class PurchasesOrchestrator {
             return
         }
 
-        if self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable,
-            #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
+        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
             self.sk2PromotionalOffer(forProductDiscount: productDiscount,
                                      discountIdentifier: discountIdentifier,
                                      product: product,
@@ -723,7 +705,6 @@ final class PurchasesOrchestrator {
                                                    productId: sk2Product.id,
                                                    promotionalOfferId: promotionalOffer?.identifier,
                                                    winBackOfferApplied: winBackOfferApplied,
-                                                   storeKitVersion: .storeKit2,
                                                    purchaseResult: .init(purchaseResult: result),
                                                    error: nil,
                                                    purchaseRetryReason: purchaseRetryReason)
@@ -758,7 +739,6 @@ final class PurchasesOrchestrator {
                                                    productId: productId,
                                                    promotionalOfferId: promotionalOfferId,
                                                    winBackOfferApplied: winBackOfferApplied,
-                                                   storeKitVersion: .storeKit2,
                                                    purchaseResult: .userCancelled,
                                                    error: StoreKitError.userCancelled.asPublicError,
                                                    purchaseRetryReason: purchaseRetryReason)
@@ -789,7 +769,6 @@ final class PurchasesOrchestrator {
                                                    productId: productId,
                                                    promotionalOfferId: promotionalOfferId,
                                                    winBackOfferApplied: winBackOfferApplied,
-                                                   storeKitVersion: .storeKit2,
                                                    purchaseResult: nil,
                                                    error: purchasesError.asPublicError,
                                                    purchaseRetryReason: purchaseRetryReason)
@@ -893,12 +872,10 @@ final class PurchasesOrchestrator {
     ) {
         // We can't inject StoreKit2PurchaseIntentListener in the constructor since
         // it has different availability requirements than the constructor.
-        if systemInfo.storeKitVersion == .storeKit2 {
-            self._storeKit2PurchaseIntentListener = storeKit2PurchaseIntentListener
-            Task {
-                await self.storeKit2PurchaseIntentListener.set(delegate: self)
-                await self.storeKit2PurchaseIntentListener.listenForPurchaseIntents()
-            }
+        self._storeKit2PurchaseIntentListener = storeKit2PurchaseIntentListener
+        Task {
+            await self.storeKit2PurchaseIntentListener.set(delegate: self)
+            await self.storeKit2PurchaseIntentListener.listenForPurchaseIntents()
         }
     }
 
@@ -931,7 +908,6 @@ private extension PurchasesOrchestrator {
                                            productId: String,
                                            promotionalOfferId: String?,
                                            winBackOfferApplied: Bool,
-                                           storeKitVersion: StoreKitVersion,
                                            purchaseResult: DiagnosticsEvent.PurchaseResult?,
                                            error: PublicError?,
                                            purchaseRetryReason: DiagnosticsEvent.PurchaseRetryReason?) {
@@ -943,7 +919,6 @@ private extension PurchasesOrchestrator {
             let errorCode = error?.code
             let storeKitErrorDescription = StoreKitErrorUtils.extractStoreKitErrorDescription(from: error)
             diagnosticsTracker.trackPurchaseAttempt(wasSuccessful: successful,
-                                                    storeKitVersion: storeKitVersion,
                                                     errorMessage: errorMessage,
                                                     errorCode: errorCode,
                                                     storeKitErrorDescription: storeKitErrorDescription,
@@ -1310,8 +1285,7 @@ private extension PurchasesOrchestrator {
             completion?(result)
         }
 
-        if self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable,
-           #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
+        if #available(iOS 15.0, tvOS 15.0, watchOS 8.0, macOS 12.0, *) {
             self.syncPurchasesSK2(isRestore: isRestore,
                                   initiationSource: initiationSource,
                                   completion: completionWithTracking)
@@ -1613,11 +1587,6 @@ extension PurchasesOrchestrator {
                 message: Strings.configure.record_purchase_requires_purchases_made_by_my_app.description
             )
         }
-        guard self.systemInfo.storeKitVersion == .storeKit2 else {
-            throw ErrorUtils.configurationError(
-                message: Strings.configure.sk2_required.description
-            )
-        }
 
         let handleResult = try await self.storeKit2TransactionListener.handle(
             purchaseResult: purchaseResult,
@@ -1640,10 +1609,6 @@ extension PurchasesOrchestrator {
 extension PurchasesOrchestrator {
     @available(iOS 15.0, tvOS 15.0, macOS 12.0, watchOS 8.0, *)
     func isPurchaseAllowedByRestoreBehavior() async throws -> Bool {
-        guard self.systemInfo.storeKitVersion == .storeKit2 else {
-            throw ErrorUtils.featureNotSupportedWithStoreKit1Error()
-        }
-
         guard let transaction = await self.transactionFetcher.oldestVerifiedTransaction,
               let jwsRepresentation = transaction.jwsRepresentation else {
             // If the user has never made a purchase, then the receipt can't be tied to another
@@ -1723,21 +1688,7 @@ extension PurchasesOrchestrator {
 
     private func setSK2DelegateAndStartListening() async {
         await storeKit2TransactionListener.set(delegate: self)
-
-        if systemInfo.storeKitVersion == .storeKit2 {
-            await storeKit2TransactionListener.listenForTransactions()
-        }
-    }
-
-    @available(iOS 16.4, macOS 14.4, *)
-    @available(tvOS, unavailable)
-    @available(watchOS, unavailable)
-    @available(visionOS, unavailable)
-    private func setSK2PurchaseIntentDelegateAndStartListening() async {
-        await storeKit2TransactionListener.set(delegate: self)
-        if systemInfo.storeKitVersion == .storeKit2 {
-            await storeKit2TransactionListener.listenForTransactions()
-        }
+        await storeKit2TransactionListener.listenForTransactions()
     }
 }
 
@@ -1748,10 +1699,7 @@ extension PurchasesOrchestrator {
         forProduct product: StoreProduct
     ) async throws -> [WinBackOffer] {
 
-        // winBackOfferEligibilityCalculator is only nil when running in SK1 mode
-        guard let winBackOfferEligibilityCalculator = self.winBackOfferEligibilityCalculator,
-                self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable
-        else {
+        guard let winBackOfferEligibilityCalculator = self.winBackOfferEligibilityCalculator else {
             throw ErrorUtils.featureNotSupportedWithStoreKit1Error()
         }
 
@@ -1763,7 +1711,7 @@ extension PurchasesOrchestrator {
 extension PurchasesOrchestrator {
     func handleApplicationDidBecomeActive() {
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *),
-           self.observerMode && self.systemInfo.storeKitVersion == .storeKit2 {
+           self.observerMode {
             Task(priority: .utility) {
                 await self.storeKit2ObserverModePurchaseDetector?.detectUnobservedTransactions(delegate: self)
             }

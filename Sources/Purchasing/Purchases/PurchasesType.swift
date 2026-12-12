@@ -1131,7 +1131,7 @@ public protocol PurchasesSwiftType: AnyObject {
      *
      * - Important: This should only be used if you are processing transactions directly within your app, configuring
      * the SDK by passing ``PurchasesAreCompletedBy/myApp`` to `purchasesAreCompletedBy`: in
-     * ``Configuration/Builder/with(purchasesAreCompletedBy:storeKitVersion:)``
+     * ``Configuration/Builder/with(purchasesAreCompletedBy:)``
      */
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, watchOS 8.0, *)
     func recordPurchase(

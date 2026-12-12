@@ -75,7 +75,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
     let trackedPurchaseRequestParams: Atomic<[
         // swiftlint:disable:next large_tuple
         (wasSuccessful: Bool,
-         storeKitVersion: StoreKitVersion,
          errorMessage: String?,
          errorCode: Int?,
          storeKitErrorDescription: String?,
@@ -89,7 +88,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
     ]> = .init([])
     // swiftlint:disable:next function_parameter_count
     func trackPurchaseAttempt(wasSuccessful: Bool,
-                              storeKitVersion: StoreKitVersion,
                               errorMessage: String?,
                               errorCode: Int?,
                               storeKitErrorDescription: String?,
@@ -103,7 +101,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
         self.trackedPurchaseRequestParams.modify {
             $0.append(
                 (wasSuccessful,
-                 storeKitVersion,
                  errorMessage,
                  errorCode,
                  storeKitErrorDescription,
@@ -134,7 +131,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
     let trackedProductsRequestParams: Atomic<[
         // swiftlint:disable:next large_tuple
         (wasSuccessful: Bool,
-         storeKitVersion: StoreKitVersion,
          errorMessage: String?,
          errorCode: Int?,
          storeKitErrorDescription: String?,
@@ -145,7 +141,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
     ]> = .init([])
     // swiftlint:disable:next function_parameter_count
     func trackProductsRequest(wasSuccessful: Bool,
-                              storeKitVersion: StoreKitVersion,
                               errorMessage: String?,
                               errorCode: Int?,
                               storeKitErrorDescription: String?,
@@ -156,7 +151,6 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
         self.trackedProductsRequestParams.modify {
             $0.append(
                 (wasSuccessful,
-                 storeKitVersion,
                  errorMessage,
                  errorCode,
                  storeKitErrorDescription,
@@ -369,8 +363,7 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
 
     let trackedAppleTrialOrIntroEligibilityRequestParams: Atomic<[
         // swiftlint:disable:next large_tuple
-        (storeKitVersion: StoreKitVersion,
-         requestedProductIds: Set<String>,
+        (requestedProductIds: Set<String>,
          eligibilityUnknownCount: Int?,
          eligibilityIneligibleCount: Int?,
          eligibilityEligibleCount: Int?,
@@ -381,8 +374,7 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
          responseTime: TimeInterval)
     ]> = .init([])
     // swiftlint:disable:next function_parameter_count
-    func trackAppleTrialOrIntroEligibilityRequest(storeKitVersion: StoreKitVersion,
-                                                  requestedProductIds: Set<String>,
+    func trackAppleTrialOrIntroEligibilityRequest(requestedProductIds: Set<String>,
                                                   eligibilityUnknownCount: Int?,
                                                   eligibilityIneligibleCount: Int?,
                                                   eligibilityEligibleCount: Int?,
@@ -392,8 +384,7 @@ final class MockDiagnosticsTracker: DiagnosticsTrackerType, Sendable {
                                                   storefront: String?,
                                                   responseTime: TimeInterval) {
         self.trackedAppleTrialOrIntroEligibilityRequestParams.modify {
-            $0.append((storeKitVersion,
-                       requestedProductIds,
+            $0.append((requestedProductIds,
                        eligibilityUnknownCount,
                        eligibilityIneligibleCount,
                        eligibilityEligibleCount,

@@ -32,7 +32,7 @@ import Foundation
  *                                  .with(appUserID: "SomeAppUserID")
  *                                  .with(userDefaults: myUserDefaults)
  *                                  .with(networkTimeout: 15)
- *                                  .with(storeKit1Timeout: 15)
+ *                                  .with(storeKitTimeout: 15)
  *                                  .build()
  *  Purchases.configure(with: configuration)
  * ```
@@ -50,12 +50,11 @@ import Foundation
         let appUserID: String?
         let observerMode: Bool
         let userDefaults: UserDefaults?
-        let storeKitVersion: StoreKitVersion
         // TaskPriority is not Hashable, so store its raw value for configuration equality and hashing.
         let introEligibilityWarmupPriorityRawValue: UInt8
         let dangerousSettings: DangerousSettings?
         let networkTimeout: NetworkTimeout
-        let storeKit1Timeout: TimeInterval
+        let storeKitTimeout: TimeInterval
         let platformInfo: Purchases.PlatformInfo?
         let entitlementVerificationMode: EntitlementVerificationMode
         let showStoreMessagesAutomatically: Bool
@@ -77,13 +76,12 @@ import Foundation
     var appUserID: String? { self.storage.appUserID }
     var observerMode: Bool { self.storage.observerMode }
     var userDefaults: UserDefaults? { self.storage.userDefaults }
-    var storeKitVersion: StoreKitVersion { self.storage.storeKitVersion }
     var introEligibilityWarmupPriority: TaskPriority {
         TaskPriority(rawValue: self.storage.introEligibilityWarmupPriorityRawValue)
     }
     var dangerousSettings: DangerousSettings? { self.storage.dangerousSettings }
     var networkTimeout: NetworkTimeout { self.storage.networkTimeout }
-    var storeKit1Timeout: TimeInterval { self.storage.storeKit1Timeout }
+    var storeKitTimeout: TimeInterval { self.storage.storeKitTimeout }
     var platformInfo: Purchases.PlatformInfo? { self.storage.platformInfo }
     var showStoreMessagesAutomatically: Bool { self.storage.showStoreMessagesAutomatically }
     var preferredLocale: String? { self.storage.preferredLocale }
@@ -102,11 +100,10 @@ import Foundation
             appUserID: builder.appUserID,
             observerMode: builder.observerMode,
             userDefaults: builder.userDefaults,
-            storeKitVersion: builder.storeKitVersion,
             introEligibilityWarmupPriorityRawValue: builder.introEligibilityWarmupPriority.rawValue,
             dangerousSettings: builder.dangerousSettings,
             networkTimeout: builder.networkTimeout,
-            storeKit1Timeout: builder.storeKit1Timeout,
+            storeKitTimeout: builder.storeKitTimeout,
             platformInfo: builder.platformInfo,
             entitlementVerificationMode: builder.entitlementVerificationMode,
             showStoreMessagesAutomatically: builder.showStoreMessagesAutomatically,
@@ -162,14 +159,13 @@ import Foundation
         private(set) var userDefaults: UserDefaults?
         private(set) var dangerousSettings: DangerousSettings?
         private(set) var networkTimeout: NetworkTimeout = .default
-        private(set) var storeKit1Timeout = Configuration.storeKitRequestTimeoutDefault
+        private(set) var storeKitTimeout = Configuration.storeKitRequestTimeoutDefault
         private(set) var platformInfo: Purchases.PlatformInfo?
         private(set) var entitlementVerificationMode: EntitlementVerificationMode = .informational
         private(set) var showStoreMessagesAutomatically: Bool = true
         private(set) var diagnosticsEnabled: Bool = false
         private(set) var iamEnabled: Bool = false
         private(set) var keychainAccessGroup: String?
-        private(set) var storeKitVersion: StoreKitVersion = .default
         private(set) var introEligibilityWarmupPriority: TaskPriority = .background
         private(set) var useExternalPurchaseCustomLinks: Bool = false
         private(set) var enableExternalPurchasesInSimulator: Bool = true
@@ -243,14 +239,9 @@ import Foundation
          * - Parameter purchasesAreCompletedBy: Set this to ``PurchasesAreCompletedBy/myApp``
          * if you have your own IAP implementation and want to use only RevenueCat's backend.
          * Default is ``PurchasesAreCompletedBy/revenueCat``.
-         * - Parameter storeKitVersion: Set the StoreKit version you're using to make purchases.
          */
-        @objc public func with(
-            purchasesAreCompletedBy: PurchasesAreCompletedBy,
-            storeKitVersion: StoreKitVersion
-        ) -> Configuration.Builder {
+        @objc public func with(purchasesAreCompletedBy: PurchasesAreCompletedBy) -> Configuration.Builder {
             self.purchasesAreCompletedBy = purchasesAreCompletedBy
-            self.storeKitVersion = storeKitVersion
             return self
         }
 
@@ -278,9 +269,9 @@ import Foundation
             return self
         }
 
-        /// Set `storeKit1Timeout`.
-        @objc public func with(storeKit1Timeout: TimeInterval) -> Builder {
-            self.storeKit1Timeout = clamped(timeout: storeKit1Timeout)
+        /// Set `storeKitTimeout`.
+        @objc public func with(storeKitTimeout: TimeInterval) -> Builder {
+            self.storeKitTimeout = clamped(timeout: storeKitTimeout)
             return self
         }
 
@@ -352,21 +343,6 @@ import Foundation
         }
 
         #endif
-
-        /// Set ``StoreKitVersion``.
-        ///
-        /// Defaults to ``StoreKitVersion/default`` which lets the SDK select
-        /// the most appropriate version of StoreKit. Currently defaults to StoreKit 2.
-        ///
-        /// - Note: StoreKit 2 is only available on iOS 15+. StoreKit 1 will be used for previous iOS versions
-        /// regardless of this setting.
-        ///
-        /// ### Related Symbols
-        /// - ``StoreKitVersion``
-        @objc public func with(storeKitVersion version: StoreKitVersion) -> Builder {
-            self.storeKitVersion = version
-            return self
-        }
 
         /// Sets the initial task priority for automatic introductory-offer eligibility warm-up.
         ///

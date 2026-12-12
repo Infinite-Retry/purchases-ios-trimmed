@@ -20,10 +20,12 @@ Baseline, untouched 5.105.0: `__TEXT` 6.65 MB, `__DATA_CONST` 0.28 MB, `__DATA` 
 | StoreKit 1, receipt fetching and local receipt parsing | 3.88 MB |
 | Virtual currencies, remote config, API source failover, health checks, web billing, Test Store | 3.35 MB |
 | Obsoletions, deprecated API, StoreKit 1 wrappers, debug and verbose logging | 3.13 MB |
+| `StoreKitVersion` and the branches on it | 3.13 MB |
 
 What the fork no longer does:
 
-- Requires StoreKit 2 (iOS 16+). `storeKitVersion: .storeKit1` is accepted and ignored.
+- Requires StoreKit 2. `StoreKitVersion` and every `storeKitVersion:` parameter are gone, `with(storeKit1Timeout:)`
+  is `with(storeKitTimeout:)`, and requests always send `X-StoreKit2-Enabled: true` and `X-StoreKit-Version: 2`.
 - No receipt file: nothing reads, refreshes or parses the App Store receipt. Posts carry the StoreKit 2 JWS.
 - Intro eligibility comes from StoreKit 2 only, with no backend or receipt fallback.
 - macOS sandbox detection no longer reads the receipt's environment.

@@ -53,8 +53,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
 
     static let mockUserID = "appUserID"
 
-    class var storeKitVersion: StoreKitVersion { return .default }
-
     override func setUpWithError() throws {
         try super.setUpWithError()
 
@@ -145,8 +143,7 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
 
         self.systemInfo = .init(platformInfo: platformInfo,
                                 finishTransactions: finishTransactions,
-                                customEntitlementsComputation: customEntitlementComputation,
-                                storeKitVersion: Self.storeKitVersion)
+                                customEntitlementsComputation: customEntitlementComputation)
         self.systemInfo.stubbedIsSandbox = true
     }
 

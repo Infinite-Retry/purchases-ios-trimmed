@@ -34,8 +34,6 @@ class SystemInfo {
         set { self._forceUniversalAppStore.value = newValue }
     }
 
-    let storeKitVersion: StoreKitVersion
-
     /// The public API key used to configure the SDK.
     let apiKey: String
 
@@ -217,7 +215,6 @@ class SystemInfo {
          bundle: Bundle = .main,
          sandboxEnvironmentDetector: SandboxEnvironmentDetector = BundleSandboxEnvironmentDetector.default,
          storefrontProvider: StorefrontProviderType = DefaultStorefrontProvider(),
-         storeKitVersion: StoreKitVersion = .default,
          apiKey: String,
          apiKeyValidationResult: Configuration.APIKeyValidationResult = .validApplePlatform,
          responseVerificationMode: Signing.ResponseVerificationMode = .default,
@@ -235,7 +232,6 @@ class SystemInfo {
         self._finishTransactions = .init(finishTransactions)
         self._isAppBackgroundedState = .init(isAppBackgrounded ?? false)
         self.operationDispatcher = operationDispatcher
-        self.storeKitVersion = storeKitVersion
         self.apiKey = apiKey
         self._apiKeyValidationResult = apiKeyValidationResult
         self.sandboxEnvironmentDetector = sandboxEnvironmentDetector

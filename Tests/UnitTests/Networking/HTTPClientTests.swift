@@ -1148,10 +1148,8 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
 
         let headerPresent: Atomic<Bool> = false
 
-        let enabled = self.systemInfo.storeKitVersion.isStoreKit2EnabledAndAvailable.description
-
         stub(condition: hasHeaderNamed("X-StoreKit2-Enabled",
-                                       value: enabled)) { _ in
+                                       value: "true")) { _ in
             headerPresent.value = true
             return .emptySuccessResponse()
         }
@@ -1168,10 +1166,8 @@ final class HTTPClientTests: BaseHTTPClientTests<MockETagManager, HTTPRequestTim
 
         let headerPresent: Atomic<Bool> = false
 
-        let version = self.systemInfo.storeKitVersion.effectiveVersion.debugDescription
-
         stub(condition: hasHeaderNamed("X-StoreKit-Version",
-                                       value: version)) { _ in
+                                       value: "2")) { _ in
             headerPresent.value = true
             return .emptySuccessResponse()
         }

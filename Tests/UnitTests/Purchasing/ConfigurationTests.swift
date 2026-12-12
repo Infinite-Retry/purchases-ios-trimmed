@@ -35,41 +35,19 @@ class ConfigurationTests: TestCase {
         expect(Configuration.validateAndLog(apiKey: "swRTCezdEzjnJSxdexDNJfcfiFrMXwqZ")) == .legacy
     }
 
-    func testNoObserverModeWithStoreKit1() {
+    func testNoObserverModeByDefault() {
         let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(storeKitVersion: .storeKit1)
             .build()
 
         expect(configuration.observerMode) == false
-        expect(configuration.storeKitVersion) == .storeKit1
     }
 
-    func testNoObserverModeWithStoreKit2() {
+    func testPurchasesAreCompletedByMyApp() {
         let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(storeKitVersion: .storeKit2)
-            .build()
-
-        expect(configuration.observerMode) == false
-        expect(configuration.storeKitVersion) == .storeKit2
-    }
-
-    func testPurchasesAreCompletedByMyAppWithStoreKit1() {
-        let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(purchasesAreCompletedBy: .myApp, storeKitVersion: .storeKit1)
+            .with(purchasesAreCompletedBy: .myApp)
             .build()
 
         expect(configuration.observerMode) == true
-        expect(configuration.storeKitVersion) == .storeKit1
-    }
-
-    @available(*, deprecated)
-    func testPurchasesAreCompletedByMyAppWithStoreKit2() {
-        let configuration = Configuration.Builder(withAPIKey: "test")
-            .with(purchasesAreCompletedBy: .myApp, storeKitVersion: .storeKit2)
-            .build()
-
-        expect(configuration.observerMode) == true
-        expect(configuration.storeKitVersion) == .storeKit2
     }
 
     func testDiagnosticsEnabled() throws {
@@ -149,13 +127,6 @@ class ConfigurationTests: TestCase {
             .build()
 
         expect(lhs) != rhs
-    }
-
-    func testStoreKitVersionUsesStoreKit1ByDefault() {
-        let configuration = Configuration.Builder(withAPIKey: "test")
-            .build()
-
-        expect(configuration.storeKitVersion) == .default
     }
 
     func testDeviceIdentifierCollectionModeIsAutomaticByDefault() {
@@ -257,18 +228,11 @@ class ConfigurationTests: TestCase {
 
     func testDifferentObserverModeIsNotEqual() {
         let lhs = Configuration.Builder(withAPIKey: "test")
-            .with(purchasesAreCompletedBy: .revenueCat, storeKitVersion: .storeKit2)
+            .with(purchasesAreCompletedBy: .revenueCat)
             .build()
         let rhs = Configuration.Builder(withAPIKey: "test")
-            .with(purchasesAreCompletedBy: .myApp, storeKitVersion: .storeKit2)
+            .with(purchasesAreCompletedBy: .myApp)
             .build()
-
-        expect(lhs) != rhs
-    }
-
-    func testDifferentStoreKitVersionIsNotEqual() {
-        let lhs = Configuration.Builder(withAPIKey: "test").with(storeKitVersion: .storeKit1).build()
-        let rhs = Configuration.Builder(withAPIKey: "test").with(storeKitVersion: .storeKit2).build()
 
         expect(lhs) != rhs
     }
@@ -309,9 +273,9 @@ class ConfigurationTests: TestCase {
         expect(lhs) != rhs
     }
 
-    func testDifferentStoreKit1TimeoutIsNotEqual() {
-        let lhs = Configuration.Builder(withAPIKey: "test").with(storeKit1Timeout: 5).build()
-        let rhs = Configuration.Builder(withAPIKey: "test").with(storeKit1Timeout: 10).build()
+    func testDifferentStoreKitTimeoutIsNotEqual() {
+        let lhs = Configuration.Builder(withAPIKey: "test").with(storeKitTimeout: 5).build()
+        let rhs = Configuration.Builder(withAPIKey: "test").with(storeKitTimeout: 10).build()
 
         expect(lhs) != rhs
     }
@@ -428,11 +392,11 @@ class ConfigurationTests: TestCase {
     private static func fullyConfiguredBuilder() -> Configuration.Builder {
         return Configuration.Builder(withAPIKey: "test")
             .with(appUserID: "user")
-            .with(purchasesAreCompletedBy: .revenueCat, storeKitVersion: .storeKit2)
+            .with(purchasesAreCompletedBy: .revenueCat)
             .with(userDefaults: .standard)
             .with(dangerousSettings: DangerousSettings(autoSyncPurchases: true))
             .with(networkTimeout: 5)
-            .with(storeKit1Timeout: 5)
+            .with(storeKitTimeout: 5)
             .with(platformInfo: .init(flavor: "flutter", version: "1.0"))
             .with(showStoreMessagesAutomatically: true)
             .with(entitlementVerificationMode: .disabled)
