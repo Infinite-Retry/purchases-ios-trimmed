@@ -1,7 +1,8 @@
 # AWE trimmed fork
 
-Branch `awe-trim` starts at 5.105.0 (351a5a8d3), the commit purchases-kmp 4.3.0 bundles and AWE ships.
-The goal is to delete everything AWE doesn't call, measuring each cut.
+Branch `awe-trim` is purchases-ios 5.109.0 with everything AWE doesn't call deleted, each cut measured. It started
+at 5.105.0 (351a5a8d3), the commit purchases-kmp 4.3.0 bundles, and takes later releases by merging the upstream
+tag (see "Taking an upstream release").
 
 - `awe/measure_size.sh` links `awe/SizeProbe` with `-dead_strip -ObjC`, as the app does, and prints segment sizes
   and a breakdown by `Sources/` directory.
@@ -21,6 +22,10 @@ Baseline, untouched 5.105.0: `__TEXT` 6.65 MB, `__DATA_CONST` 0.28 MB, `__DATA` 
 | Virtual currencies, remote config, API source failover, health checks, web billing, Test Store | 3.35 MB |
 | Obsoletions, deprecated API, StoreKit 1 wrappers, debug and verbose logging | 3.13 MB |
 | `StoreKitVersion` and the branches on it | 3.13 MB |
+| Merge of 5.109.0, without multiseat and the new checkpoint, workflow, ads and paywall asset code | 3.18 MB |
+
+The 5.109.0 merge grew the probe by 55 KB: DPoP request signing for IAM tokens and pre-emptive token refresh, both
+inside `TokenManager`, which every request passes through even though AWE never enables IAM.
 
 What the fork no longer does:
 
@@ -36,12 +41,23 @@ What the fork no longer does:
   settings are gone: an external purchase stops as not eligible instead of consulting a storefront allowlist.
 - Deprecated and obsoleted API is deleted, along with `sk1Product`, `sk1Transaction` and `sk1Discount`.
 - Promoted purchases arrive only through StoreKit 2 purchase intents (iOS 16.4+).
+- No multiseat subscriptions: no `with(seats:)`, tiered seat pricing or invitation sheets.
 - Nothing logs at debug or verbose. Tests that watched those lines to observe in-flight request sharing are deleted.
 
 ## Working on it
 
 - `awe/check.sh` compiles the core for macOS and prints the distinct errors.
-- `awe/prune_xcodeproj.py` drops project references to files deleted since 351a5a8d3. If a deleted file is
-  restored, check out `project.pbxproj` from `HEAD` first and run it again.
+- `awe/prune_xcodeproj.py` drops project references to files that upstream 5.109.0 has and the fork deleted. If a
+  deleted file is restored, check out `project.pbxproj` from `HEAD` first and run it again.
 - Tests: the `UnitTests` bundle is in the `CI-RevenueCat` plan; `StoreKitUnitTests` needs
   `-testPlan CI-AllTests -only-testing:StoreKitUnitTests`.
+
+## Taking an upstream release
+
+1. `git merge --no-ff <tag>`. Keep deleted files deleted, keep the fork's shape in content conflicts and apply
+   upstream's change on top, and delete new files of removed or unneeded features.
+2. Take upstream's `project.pbxproj`, set the tag in `awe/prune_xcodeproj.py` and run it. It leaves folder
+   references and emptied groups, which go by hand.
+3. Auto-merged files still bring in pieces of removed features (parameters, protocol members, strings, mocks):
+   diff `Sources` against the previous fork commit and cut them, along with new debug and verbose logging.
+4. Set the version in `awe/vendor.sh`, mirror any `Package.swift` change the vendored manifest needs, and measure.
