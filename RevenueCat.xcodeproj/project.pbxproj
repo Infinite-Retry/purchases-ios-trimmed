@@ -4360,6 +4360,7 @@
 			isa = PBXGroup;
 			children = (
 				57F9726A2DC3EF9500C6E540 /* MockStoreProductDiscount.swift */,
+				16E146B42E99FF640089B609 /* MockStoreTransaction.swift */,
 			);
 			path = Mocks;
 			sourceTree = "<group>";
@@ -5098,7 +5099,6 @@
 		887A61382C1D168B00E1A461 /* Purchasing */ = {
 			isa = PBXGroup;
 			children = (
-				16E146B42E99FF640089B609 /* MockStoreTransaction.swift */,
 			);
 			path = Purchasing;
 			sourceTree = "<group>";

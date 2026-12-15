@@ -66,6 +66,14 @@ Bump version, update swift header, edit changelog, and create pull request
 
 Automatically bumps version, update swift header, edit changelog, and create pull request
 
+### ios hotfix
+
+```sh
+[bundle exec] fastlane ios hotfix
+```
+
+Open a hotfix release PR that patches an older release with a PR merged into main. Usage: fastlane ios hotfix pr:1234 version:9.16.0
+
 ### ios github_release
 
 ```sh
@@ -74,13 +82,37 @@ Automatically bumps version, update swift header, edit changelog, and create pul
 
 Make github release
 
+### ios admob_changelog
+
+```sh
+[bundle exec] fastlane ios admob_changelog
+```
+
+Write the purchases-ios-admob release notes to changelog_path
+
 ### ios admob_github_release
 
 ```sh
 [bundle exec] fastlane ios admob_github_release
 ```
 
-Make github release for purchases-ios-admob
+Make github release for purchases-ios-admob from the notes written by admob_changelog
+
+### ios ads_changelog
+
+```sh
+[bundle exec] fastlane ios ads_changelog
+```
+
+Write the purchases-ios-ads release notes to changelog_path
+
+### ios ads_github_release
+
+```sh
+[bundle exec] fastlane ios ads_github_release
+```
+
+Make github release for purchases-ios-ads from the notes written by ads_changelog
 
 ### ios prepare_next_version
 
@@ -112,7 +144,7 @@ Updates paywall-preview-resources-commit to point to latest commit on main and c
 [bundle exec] fastlane ios record_and_upload_v2_snapshots
 ```
 
-Records Paywall template screenshots once and distributes them to the provided target_repository_path and/or Emerge
+Records Paywall template screenshots once and distributes them to the provided target_repository_path and/or Sentry
 
 ### ios record_paywall_screenshots
 
@@ -122,13 +154,13 @@ Records Paywall template screenshots once and distributes them to the provided t
 
 Records screenshots for paywalls
 
-### ios build_paywalls_tester_for_emerge
+### ios record_and_upload_swiftui_preview_snapshots
 
 ```sh
-[bundle exec] fastlane ios build_paywalls_tester_for_emerge
+[bundle exec] fastlane ios record_and_upload_swiftui_preview_snapshots
 ```
 
-Build the Paywalls Test app for Emerge Snapshots
+Record SwiftUI preview snapshots and upload to Sentry
 
 ### ios record_and_upload_v1_snapshots
 
@@ -136,23 +168,7 @@ Build the Paywalls Test app for Emerge Snapshots
 [bundle exec] fastlane ios record_and_upload_v1_snapshots
 ```
 
-Record V1 template snapshots and upload to Emerge
-
-### ios upload_v1_snapshots_to_emerge
-
-```sh
-[bundle exec] fastlane ios upload_v1_snapshots_to_emerge
-```
-
-Upload V1 template snapshots to Emerge using BYOS
-
-### ios build_paywalls_tester_for_emerge_ios
-
-```sh
-[bundle exec] fastlane ios build_paywalls_tester_for_emerge_ios
-```
-
-
+Record V1 template snapshots and upload to Sentry
 
 ### ios test_ios
 
@@ -161,6 +177,14 @@ Upload V1 template snapshots to Emerge using BYOS
 ```
 
 Runs all the iOS tests
+
+### ios paywall_fixtures_ui_tests
+
+```sh
+[bundle exec] fastlane ios paywall_fixtures_ui_tests
+```
+
+Runs the PaywallFixtures UI tests
 
 ### ios test_tvos
 
@@ -186,6 +210,14 @@ Runs all the watchOS tests
 
 Runs all RevenueCatAdMob tests (standalone SPM package under AdapterSDKs/RevenueCatAdMob)
 
+### ios test_revenuecat_ads
+
+```sh
+[bundle exec] fastlane ios test_revenuecat_ads
+```
+
+Runs all RevenueCatAds tests (standalone SPM package under AdapterSDKs/RevenueCatAds)
+
 ### ios test_revenuecatui
 
 ```sh
@@ -193,6 +225,14 @@ Runs all RevenueCatAdMob tests (standalone SPM package under AdapterSDKs/Revenue
 ```
 
 Runs all RevenueCatUI tests
+
+### ios test_purchases_ui_service_stripped
+
+```sh
+[bundle exec] fastlane ios test_purchases_ui_service_stripped
+```
+
+Runs PurchasesUIService integration tests against a Release, symbol-stripped RevenueCatUI build
 
 ### ios release_checks
 
@@ -232,7 +272,7 @@ macOS build
 [bundle exec] fastlane ios build_and_upload_binary_size_analysis
 ```
 
-Build BinarySizeTest app and upload it for size analysis
+Build BinarySizeTest app and upload it to Sentry for size analysis
 
 ### ios archive
 
@@ -345,6 +385,22 @@ Trigger CircleCI job to generate snapshots for RevenueCatUI
 ```
 
 Trigger CircleCI job to generate and update baseline swiftinterface files
+
+### ios workflow_trace
+
+```sh
+[bundle exec] fastlane ios workflow_trace
+```
+
+Compare main-thread CPU for each Continue tap against a Git revision
+
+### ios push_performance_baselines
+
+```sh
+[bundle exec] fastlane ios push_performance_baselines
+```
+
+Push updated performance baselines to the PR branch
 
 ### ios create_snapshot_pr
 
