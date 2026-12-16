@@ -271,11 +271,22 @@ private func checkAsyncMethods(purchases: Purchases) async {
 #endif
         }
 
+        #if os(iOS) || os(macOS)
+        if #available(iOS 27.3, macOS 27.3, *) {
+            let _: MultiSeatDataSharingConsentEligibility = try await purchases
+                .multiSeatDataSharingConsentEligibility(for: stp)
+            let _: MultiSeatDataSharingConsentEligibility = try await purchases
+                .multiSeatDataSharingConsentEligibility(for: pack)
+        }
+        #endif
+
         #if (os(iOS) || targetEnvironment(macCatalyst)) && canImport(UIKit)
         if #available(iOS 27.3, *) {
             let viewController: UIViewController! = nil
             try await purchases.presentMultiSeatInvitationSheet(for: stp, from: viewController)
             try await purchases.presentMultiSeatInvitationSheet(for: pack, from: viewController)
+            try await purchases.presentMultiSeatDataSharingConsentSheet(for: stp, from: viewController)
+            try await purchases.presentMultiSeatDataSharingConsentSheet(for: pack, from: viewController)
         }
         #endif
 
@@ -284,6 +295,8 @@ private func checkAsyncMethods(purchases: Purchases) async {
             let window: NSWindow! = nil
             try await purchases.presentMultiSeatInvitationSheet(for: stp, from: window)
             try await purchases.presentMultiSeatInvitationSheet(for: pack, from: window)
+            try await purchases.presentMultiSeatDataSharingConsentSheet(for: stp, from: window)
+            try await purchases.presentMultiSeatDataSharingConsentSheet(for: pack, from: window)
         }
         #endif
 

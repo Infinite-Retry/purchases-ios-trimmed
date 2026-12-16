@@ -278,6 +278,17 @@ NSURL *url;
     }
 #endif
 
+#if (TARGET_OS_IPHONE || TARGET_OS_OSX) && !TARGET_OS_TV && !TARGET_OS_WATCH && !TARGET_OS_VISION
+    if (@available(iOS 27.3, macOS 27.3, *)) {
+        [p multiSeatDataSharingConsentEligibilityForStoreProduct:storeProduct
+                                                      completion:^(RCMultiSeatDataSharingConsentEligibility * _Nullable eligibility,
+                                                                   NSError * _Nullable error) { }];
+        [p multiSeatDataSharingConsentEligibilityForPackage:pack
+                                                 completion:^(RCMultiSeatDataSharingConsentEligibility * _Nullable eligibility,
+                                                              NSError * _Nullable error) { }];
+    }
+#endif
+
 #if (TARGET_OS_IPHONE || TARGET_OS_MACCATALYST) && !TARGET_OS_TV && !TARGET_OS_WATCH && !TARGET_OS_VISION
     if (@available(iOS 27.3, *)) {
         UIViewController *viewController = nil;
@@ -287,6 +298,12 @@ NSURL *url;
         [p presentMultiSeatInvitationSheetForPackage:pack
                                   fromViewController:viewController
                                           completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatDataSharingConsentSheetForStoreProduct:storeProduct
+                                               fromViewController:viewController
+                                                       completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatDataSharingConsentSheetForPackage:pack
+                                          fromViewController:viewController
+                                                  completion:^(NSError * _Nullable error) { }];
     }
 #endif
 
@@ -299,6 +316,12 @@ NSURL *url;
         [p presentMultiSeatInvitationSheetForPackage:pack
                                           fromWindow:window
                                           completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatDataSharingConsentSheetForStoreProduct:storeProduct
+                                                       fromWindow:window
+                                                       completion:^(NSError * _Nullable error) { }];
+        [p presentMultiSeatDataSharingConsentSheetForPackage:pack
+                                                  fromWindow:window
+                                                  completion:^(NSError * _Nullable error) { }];
     }
 #endif
 

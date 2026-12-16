@@ -155,6 +155,39 @@ public class PaywallViewController: UIViewController {
         self.configuration.workflowPresentationErrorHandler?(error, behavior)
     }
 
+    private let checkpointPresenterViewsHiddenFromAccessibility = NSHashTable<UIView>.weakObjects()
+
+    func presentForCheckpoint(from presenter: UIViewController, mode: FlowPresentationMode) {
+        self.modalPresentationStyle = mode.modalPresentationStyle
+        if self.modalPresentationStyle == .overFullScreen {
+            // Match the window visible through a transparent .fullScreen paywall.
+            // Keep the backdrop opaque so the presenting view cannot show through.
+            let windowColor = presenter.viewIfLoaded?.window?.backgroundColor
+            self.view.backgroundColor = UIColor { traits in
+                guard let color = windowColor?.resolvedColor(with: traits), color.cgColor.alpha == 1 else {
+                    return .black
+                }
+                return color
+            }
+            self.modalPresentationCapturesStatusBarAppearance = true
+        }
+        presenter.present(self, animated: true)
+
+        guard self.modalPresentationStyle == .overFullScreen else { return }
+
+        // A sheet and the screen behind it can both remain in the accessibility tree.
+        var coveredController = self.presentingViewController
+        while let controller = coveredController {
+            if let presenterView = controller.viewIfLoaded,
+               !presenterView.accessibilityElementsHidden,
+               !self.view.isDescendant(of: presenterView) {
+                presenterView.accessibilityElementsHidden = true
+                self.checkpointPresenterViewsHiddenFromAccessibility.add(presenterView)
+            }
+            coveredController = controller.presentingViewController
+        }
+    }
+
     func continueAfterCheckpointError() {
         self.dismiss(animated: true)
     }
@@ -568,6 +601,13 @@ public class PaywallViewController: UIViewController {
     }
 
     public override func viewDidDisappear(_ animated: Bool) {
+        if self.isBeingDismissed {
+            for presenterView in self.checkpointPresenterViewsHiddenFromAccessibility.allObjects {
+                presenterView.accessibilityElementsHidden = false
+            }
+            self.checkpointPresenterViewsHiddenFromAccessibility.removeAllObjects()
+        }
+
         if self.isBeingDismissed && !self.isDismissingForExitOffer {
             self.configuration.presentationBridge.trackWorkflowDismissal()
             _ = self.purchaseHandler.trackPaywallClose()
@@ -781,15 +821,10 @@ public class PaywallViewController: UIViewController {
 
         // Dismiss the main paywall first
         self.dismiss(animated: true) { [weak self, weak presenter] in
-            guard let self = self, let presenter = presenter else { return }
+            guard let self else { return }
 
-            // Track exit offer event. Note: This may be called before or after onDisappear
-            // tracks the close event due to UIKit timing. The order doesn't matter as events
-            // are correlated by IDs, not by sequence.
-            self.purchaseHandler.trackExitOffer(
-                exitOfferType: .dismiss,
-                exitOfferingIdentifier: offering.identifier
-            )
+            self.configuration.presentationBridge.trackWorkflowDismissal()
+            _ = self.purchaseHandler.trackPaywallClose()
 
             let exitOfferVC = PaywallViewController(
                 content: .offering(offering),
@@ -805,13 +840,26 @@ public class PaywallViewController: UIViewController {
                 promoOfferCache: self.promoOfferCache
             )
 
-            // Set delegate directly - exit offer is now standalone
-            exitOfferVC.delegate = originalDelegate
-
-            // Notify delegate about exit offer so it can associate result tracking
-            originalDelegate?.paywallViewController?(self, willPresentExitOfferController: exitOfferVC)
-
-            presenter.present(exitOfferVC, animated: true)
+            // Flow callbacks are already queued on main. Deliver them before the
+            // handoff moves the presentation-scoped listener to the exit offer.
+            DispatchQueue.main.async {
+                guard let presenter,
+                      presenter.viewIfLoaded?.window != nil,
+                      presenter.presentedViewController == nil else {
+                    // A close callback can replace the presenter or present another modal.
+                    // Resolve the original dismissal while it still owns the listener.
+                    self.purchaseHandler.resetForNewSession()
+                    originalDelegate?.paywallViewControllerWasDismissed?(self)
+                    return
+                }
+                self.purchaseHandler.trackExitOffer(
+                    exitOfferType: .dismiss,
+                    exitOfferingIdentifier: offering.identifier
+                )
+                exitOfferVC.delegate = originalDelegate
+                originalDelegate?.paywallViewController?(self, willPresentExitOfferController: exitOfferVC)
+                presenter.present(exitOfferVC, animated: true)
+            }
         }
     }
 
