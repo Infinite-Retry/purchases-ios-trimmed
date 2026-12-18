@@ -28,7 +28,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
     private var deviceCache: MockDeviceCache!
     private var backend: MockBackend!
     private var systemInfo: MockSystemInfo!
-    private var attributionFetcher: MockAttributionFetcher!
 
     private var helper: TransactionMetadataSyncHelper!
 
@@ -45,33 +44,15 @@ class TransactionMetadataSyncHelperTests: TestCase {
         self.operationDispatcher = MockOperationDispatcher()
         self.transactionPoster = MockTransactionPoster()
 
-        self.attributionFetcher = MockAttributionFetcher(
-            attributionFactory: MockAttributionTypeFactory(),
-            systemInfo: self.systemInfo
-        )
         self.subscriberAttributesManager = MockSubscriberAttributesManager(
             backend: self.backend,
             deviceCache: self.deviceCache,
-            operationDispatcher: MockOperationDispatcher(),
-            attributionFetcher: self.attributionFetcher,
-            attributionDataMigrator: MockAttributionDataMigrator(),
-            deviceIdentifierCollectionMode: .automatic
-        )
-
-        let attributionPoster = AttributionPoster(
-            deviceCache: self.deviceCache,
-            currentUserProvider: self.currentUserProvider,
-            backend: self.backend,
-            attributionFetcher: self.attributionFetcher,
-            subscriberAttributesManager: self.subscriberAttributesManager,
-            systemInfo: self.systemInfo
+            operationDispatcher: MockOperationDispatcher()
         )
 
         self.attribution = Attribution(
             subscriberAttributesManager: self.subscriberAttributesManager,
-            currentUserProvider: self.currentUserProvider,
-            attributionPoster: attributionPoster,
-            systemInfo: self.systemInfo
+            currentUserProvider: self.currentUserProvider
         )
 
         self.customerInfoManager = MockCustomerInfoManager(
@@ -199,7 +180,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
             presentedOfferingContext: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
-            aadAttributionToken: nil,
             storeCountry: nil
         )
         self.transactionPoster.stubbedPostRemainingCachedTransactionMetadataResults = [
@@ -210,26 +190,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
 
         expect(self.subscriberAttributesManager.invokedMarkAttributes) == true
         expect(self.subscriberAttributesManager.invokedMarkAttributesParameters?.appUserID) == Self.mockUserID
-    }
-
-    func testPerformSyncMarksAdServicesTokenAsSyncedOnSuccess() async {
-        let adServicesToken = "test_ad_services_token"
-        let transactionData = PurchasedTransactionData(
-            presentedOfferingContext: nil,
-            unsyncedAttributes: nil,
-            metadata: nil,
-            aadAttributionToken: adServicesToken,
-            storeCountry: nil
-        )
-        self.transactionPoster.stubbedPostRemainingCachedTransactionMetadataResults = [
-            (transactionData, .success(Self.mockCustomerInfo))
-        ]
-
-        await self.helper.performSync(allowSharingAppStoreAccount: false)
-
-        // The marking of ad services token is handled through the attribution poster
-        // which isn't directly mockable, but we can verify the method completes without error
-        expect(self.customerInfoManager.invokedCacheCustomerInfo) == true
     }
 
     // MARK: - Concurrent sync prevention
@@ -276,7 +236,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
             presentedOfferingContext: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
-            aadAttributionToken: nil,
             storeCountry: nil
         )
 
@@ -307,7 +266,6 @@ class TransactionMetadataSyncHelperTests: TestCase {
             presentedOfferingContext: nil,
             unsyncedAttributes: unsyncedAttributes,
             metadata: nil,
-            aadAttributionToken: nil,
             storeCountry: nil
         )
 

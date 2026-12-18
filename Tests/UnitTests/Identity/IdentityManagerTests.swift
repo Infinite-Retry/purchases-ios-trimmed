@@ -340,7 +340,7 @@ class IdentityManagerTests: TestCase {
         expect(receivedError).to(beNil())
     }
 
-    func testLogOutClearsCachesAndAttributionData() {
+    func testLogOutClearsCaches() {
         let manager = self.create(appUserID: nil)
 
         self.mockDeviceCache.stubbedAppUserID = "myUser"
@@ -351,7 +351,6 @@ class IdentityManagerTests: TestCase {
         }
 
         expect(self.mockDeviceCache.invokedClearCachesForAppUserID) == true
-        expect(self.mockDeviceCache.invokedClearLatestNetworkAndAdvertisingIdsSent) == true
         expect(self.mockBackend.invokedClearHTTPClientCachesCount) == 1
     }
 
@@ -548,9 +547,6 @@ class IdentityManagerTests: TestCase {
 
         expect(self.mockDeviceCache.clearCachesCalledOldUserID) == "old-test-user-id"
         expect(self.mockDeviceCache.clearCachesCalleNewUserID) == "test-user-id"
-        expect(self.mockDeviceCache.invokedClearLatestNetworkAndAdvertisingIdsSentCount) == 1
-        expect(self.mockDeviceCache
-            .invokedClearLatestNetworkAndAdvertisingIdsSentParameters?.appUserID) == "test-user-id"
         expect(self.mockBackend.invokedClearHTTPClientCachesCount) == 1
     }
 

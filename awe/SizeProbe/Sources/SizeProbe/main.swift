@@ -17,9 +17,16 @@ final class Delegate: NSObject, PurchasesDelegate {
 }
 
 let delegate = Delegate()
-let purchases = Purchases.configure(with: Configuration.Builder(withAPIKey: "key").with(appUserID: "user").build())
+let purchases = Purchases.configure(
+    with: Configuration.Builder(withAPIKey: "key")
+        .with(appUserID: "user")
+        .with(deviceIdentifierCollectionMode: .manualOnly)
+        .build()
+)
 purchases.delegate = delegate
-purchases.getCustomerInfo { info, error in print(info as Any, error as Any) }
+purchases.switchUser(to: "other user")
+purchases.getCustomerInfo { info, error in print(info?.managementURL as Any, error as Any) }
+purchases.showManageSubscriptions { error in print(error as Any) }
 purchases.syncPurchases { info, error in print(info as Any, error as Any) }
 purchases.restorePurchases { info, error in print(info as Any, error as Any) }
 purchases.getOfferings { offerings, error in

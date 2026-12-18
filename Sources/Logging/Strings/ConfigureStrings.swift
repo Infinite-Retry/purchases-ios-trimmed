@@ -17,8 +17,6 @@ import Foundation
 // swiftlint:disable identifier_name
 enum ConfigureStrings {
 
-    case adsupport_not_imported
-
     case configuring_purchases_proxy_url_set(url: String)
 
     case purchase_instance_already_set
@@ -46,8 +44,6 @@ extension ConfigureStrings: LogMessage {
 
     var description: String {
         switch self {
-        case .adsupport_not_imported:
-            return "AdSupport framework not imported. Attribution data incomplete."
         case .configuring_purchases_proxy_url_set(let url):
             return "Purchases is being configured using a proxy for RevenueCat " +
                 "with URL: \(url)"

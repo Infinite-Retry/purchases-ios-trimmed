@@ -278,7 +278,6 @@ private extension IdentityManager {
     func resetCacheAndSave(newUserID: String) {
         let oldAppUserID = self.currentAppUserID
         self.deviceCache.clearCaches(oldAppUserID: oldAppUserID, andSaveWithNewUserID: newUserID)
-        self.deviceCache.clearLatestNetworkAndAdvertisingIdsSent(appUserID: currentAppUserID)
         self.backend.clearHTTPClientCaches()
     }
 

@@ -16,10 +16,6 @@ import Foundation
 
 extension String {
 
-    func rot13() -> String {
-        ROT13.string(self)
-    }
-
     var trimmedAndEscaped: String {
         return self
             .trimmingWhitespacesAndNewLines
@@ -105,34 +101,6 @@ internal extension Optional where Wrapped == String {
     /// Returns `nil` if `self` is an empty string.
     var notEmpty: String? {
         return self.flatMap { $0.notEmpty }
-    }
-
-}
-
-private enum ROT13 {
-
-    private static let key: [Character: Character] = {
-        let size = Self.lowercase.count
-        let halfSize: Int = size / 2
-
-        var result: [Character: Character] = .init(minimumCapacity: size)
-
-        for number in 0 ..< size {
-            let index = (number + halfSize) % size
-
-            result[Self.uppercase[number]] = Self.uppercase[index]
-            result[Self.lowercase[number]] = Self.lowercase[index]
-        }
-
-        return result
-    }()
-    private static let lowercase: [Character] = Array("abcdefghijklmnopqrstuvwxyz")
-    // swiftlint:disable:next force_unwrapping
-    private static let uppercase: [Character] = Self.lowercase.map { $0.uppercased().first! }
-
-    fileprivate static func string(_ string: String) -> String {
-        let transformed = string.map { Self.key[$0] ?? $0 }
-        return String(transformed)
     }
 
 }

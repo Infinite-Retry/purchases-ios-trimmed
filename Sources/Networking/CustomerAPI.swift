@@ -26,14 +26,9 @@ final class CustomerAPI {
     private let customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>
     private let isPurchaseAllowedByRestoreBehaviorCallbacksCache:
     CallbackCache<IsPurchaseAllowedByRestoreBehaviorCallback>
-    private let attributionFetcher: AttributionFetcher
 
-    init(
-        backendConfig: BackendConfiguration,
-        attributionFetcher: AttributionFetcher
-    ) {
+    init(backendConfig: BackendConfiguration) {
         self.backendConfig = backendConfig
-        self.attributionFetcher = attributionFetcher
         self.customerInfoCallbackCache = CallbackCache<CustomerInfoCallback>()
         self.isPurchaseAllowedByRestoreBehaviorCallbacksCache =
         CallbackCache<IsPurchaseAllowedByRestoreBehaviorCallback>()
@@ -75,30 +70,6 @@ final class CustomerAPI {
         self.backendConfig.operationQueue.addOperation(operation)
     }
 
-    func post(attributionData: [String: Any],
-              network: AttributionNetwork,
-              appUserID: String,
-              completion: SimpleResponseHandler?) {
-        let config = NetworkOperation.UserSpecificConfiguration(httpClient: self.backendConfig.httpClient,
-                                                                appUserID: appUserID)
-        let postAttributionDataOperation = PostAttributionDataOperation(configuration: config,
-                                                                        attributionData: attributionData,
-                                                                        network: network,
-                                                                        responseHandler: completion)
-        self.backendConfig.operationQueue.addOperation(postAttributionDataOperation)
-    }
-
-    func post(adServicesToken: String,
-              appUserID: String,
-              completion: SimpleResponseHandler?) {
-        let config = NetworkOperation.UserSpecificConfiguration(httpClient: self.backendConfig.httpClient,
-                                                                appUserID: appUserID)
-        let postAttributionDataOperation = PostAdServicesTokenOperation(configuration: config,
-                                                                        token: adServicesToken,
-                                                                        responseHandler: completion)
-        self.backendConfig.operationQueue.addOperation(postAttributionDataOperation)
-    }
-
     func isPurchaseAllowedByRestoreBehavior(
         appUserID: String,
         transactionJWS: String,
@@ -138,17 +109,9 @@ final class CustomerAPI {
               appUserID: String,
               containsAttributionData: Bool,
               completion: @escaping CustomerAPI.CustomerInfoResponseHandler) {
-        var subscriberAttributesToPost: SubscriberAttribute.Dictionary?
-
-        if !self.backendConfig.systemInfo.dangerousSettings.customEntitlementComputation {
-            subscriberAttributesToPost = transactionData.unsyncedAttributes ?? [:]
-            let attributionStatus = self.attributionFetcher.authorizationStatus
-            let consentStatus = SubscriberAttribute(attribute: ReservedSubscriberAttribute.consentStatus,
-                                                    value: attributionStatus.description,
-                                                    dateProvider: self.backendConfig.dateProvider,
-                                                    ignoreTimeInCacheIdentity: true)
-            subscriberAttributesToPost?[consentStatus.key] = consentStatus
-        }
+        let subscriberAttributesToPost = self.backendConfig.systemInfo.dangerousSettings.customEntitlementComputation
+            ? nil
+            : transactionData.unsyncedAttributes.flatMap { $0.isEmpty ? nil : $0 }
 
         let config = NetworkOperation.UserSpecificConfiguration(httpClient: self.backendConfig.httpClient,
                                                                 appUserID: appUserID)

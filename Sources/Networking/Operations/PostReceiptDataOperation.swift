@@ -148,7 +148,6 @@ extension PostReceiptDataOperation {
         let purchaseCompletedBy: PurchasesAreCompletedBy?
         let initiationSource: PostReceiptSource.InitiationSource
         let subscriberAttributesByKey: SubscriberAttribute.Dictionary?
-        let aadAttributionToken: String?
         /// - Note: this is only used for the backend to disambiguate receipts created in `SKTestSession`s.
         let testReceiptIdentifier: String?
 
@@ -204,7 +203,6 @@ extension PostReceiptDataOperation.PostData {
             purchaseCompletedBy: purchaseCompletedBy,
             initiationSource: postReceiptSource.initiationSource,
             subscriberAttributesByKey: data.unsyncedAttributes,
-            aadAttributionToken: data.aadAttributionToken,
             testReceiptIdentifier: testReceiptIdentifier,
             appTransaction: appTransaction,
             transactionId: transactionId,
@@ -229,7 +227,6 @@ extension PostReceiptDataOperation.PostData: Encodable {
         case purchaseCompletedBy = "purchase_completed_by"
         case initiationSource
         case attributes
-        case aadAttributionToken
         case presentedOfferingIdentifier
         case presentedPlacementIdentifier
         case presentedCheckpointIdentifier
@@ -275,7 +272,6 @@ extension PostReceiptDataOperation.PostData: Encodable {
             forKey: .attributes
         )
 
-        try container.encodeIfPresent(self.aadAttributionToken, forKey: .aadAttributionToken)
         try container.encodeIfPresent(self.testReceiptIdentifier, forKey: .testReceiptIdentifier)
     }
 

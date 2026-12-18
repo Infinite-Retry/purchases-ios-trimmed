@@ -415,45 +415,6 @@ class DeviceCache {
         }
     }
 
-    // MARK: - attribution
-
-    func latestAdvertisingIdsByNetworkSent(appUserID: String) -> [AttributionNetwork: String] {
-        return self.userDefaults.read {
-            let key = CacheKey.attributionDataDefaults(appUserID)
-            let latestAdvertisingIdsByRawNetworkSent = $0.object(forKey: key.rawValue) as? [String: String] ?? [:]
-
-            let latestSent: [AttributionNetwork: String] =
-                 latestAdvertisingIdsByRawNetworkSent.compactMapKeys { networkKey in
-                     guard let networkRawValue = Int(networkKey),
-                        let attributionNetwork = AttributionNetwork(rawValue: networkRawValue) else {
-                            Logger.error(
-                                Strings.attribution.latest_attribution_sent_user_defaults_invalid(
-                                    networkKey: networkKey
-                                )
-                            )
-                             return nil
-                        }
-                        return attributionNetwork
-                    }
-
-            return latestSent
-        }
-    }
-
-    func set(latestAdvertisingIdsByNetworkSent: [AttributionNetwork: String], appUserID: String) {
-        self.userDefaults.write {
-            let latestAdIdsByRawNetworkStringSent = latestAdvertisingIdsByNetworkSent.mapKeys { String($0.rawValue) }
-            $0.set(latestAdIdsByRawNetworkStringSent,
-                   forKey: CacheKey.attributionDataDefaults(appUserID))
-        }
-    }
-
-    func clearLatestNetworkAndAdvertisingIdsSent(appUserID: String) {
-        self.userDefaults.write {
-            $0.removeObject(forKey: CacheKey.attributionDataDefaults(appUserID))
-        }
-    }
-
     func cacheDurationInSeconds(isAppBackgrounded: Bool) -> TimeInterval {
         return CacheDuration.duration(status: .init(backgrounded: isAppBackgrounded),
                                       environment: .init(sandbox: self.systemInfo.isSandbox))
@@ -558,7 +519,6 @@ class DeviceCache {
         case customerInfoLastUpdated(String)
         case offerings(String)
         case legacySubscriberAttributes(String)
-        case attributionDataDefaults(String)
         case syncedSK2ObserverModeTransactionIDs
         case sk2ObserverModeReceiptRetry
 
@@ -568,7 +528,6 @@ class DeviceCache {
             case let .customerInfoLastUpdated(userID): return "\(Self.base)purchaserInfoLastUpdated.\(userID)"
             case let .offerings(userID): return "\(Self.base)offerings.\(userID)"
             case let .legacySubscriberAttributes(userID): return "\(Self.legacySubscriberAttributesBase)\(userID)"
-            case let .attributionDataDefaults(userID): return "\(Self.base)attribution.\(userID)"
             case .syncedSK2ObserverModeTransactionIDs:
                 return "\(Self.base)syncedSK2ObserverModeTransactionIDs"
             case .sk2ObserverModeReceiptRetry:

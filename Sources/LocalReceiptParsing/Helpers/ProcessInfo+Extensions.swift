@@ -24,7 +24,6 @@ enum EnvironmentKey: String {
     case XCTestConfigurationFile = "XCTestConfigurationFilePath"
     case RCRunningTests = "RCRunningTests"
     case RCRunningIntegrationTests = "RCRunningIntegrationTests"
-    case RCMockAdServicesToken = "RCMockAdServicesToken"
     case XCCloud = "XCODE_CLOUD"
     case xcodeRunningForPreviews = "XCODE_RUNNING_FOR_PREVIEWS"
     case emergeIsRunningForSnapshots = "EMERGE_IS_RUNNING_FOR_SNAPSHOTS"
@@ -54,12 +53,6 @@ extension ProcessInfo {
     /// `true` when running integration tests (configured in .xctestplan files).
     static var isRunningIntegrationTests: Bool {
         return self[.RCRunningIntegrationTests] == "1"
-    }
-
-    static var mockAdServicesToken: String? {
-        guard let token = self[.RCMockAdServicesToken], !token.isEmpty else { return nil }
-
-        return token
     }
 
     static var isXcodeCloud: Bool {

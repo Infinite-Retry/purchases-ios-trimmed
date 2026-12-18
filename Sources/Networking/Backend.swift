@@ -30,7 +30,6 @@ class Backend {
         eTagManager: ETagManager,
         tokenManager: TokenManager,
         operationDispatcher: OperationDispatcher,
-        attributionFetcher: AttributionFetcher,
         offlineCustomerInfoCreator: OfflineCustomerInfoCreator?,
         diagnosticsTracker: DiagnosticsTrackerType?,
         timeoutManager: HTTPRequestTimeoutManagerType,
@@ -46,21 +45,12 @@ class Backend {
                                           offlineCustomerInfoCreator: offlineCustomerInfoCreator,
                                           dateProvider: dateProvider)
         let lanes = factory.makeLanes(dedicatedLanes: [.checkout])
-        self.init(
-            lanes: lanes,
-            attributionFetcher: attributionFetcher
-        )
+        self.init(lanes: lanes)
     }
 
-    convenience init(
-        lanes: BackendLanes,
-        attributionFetcher: AttributionFetcher
-    ) {
+    convenience init(lanes: BackendLanes) {
         let backendConfig = lanes[.default]
-        let customer = CustomerAPI(
-            backendConfig: backendConfig,
-            attributionFetcher: attributionFetcher
-        )
+        let customer = CustomerAPI(backendConfig: backendConfig)
         let identity = IdentityAPI(backendConfig: backendConfig)
         let token = TokenAPI(backendConfig: backendConfig)
         let offerings = OfferingsAPI(backendConfig: backendConfig)
@@ -97,24 +87,6 @@ class Backend {
         // Every lane's HTTPClient shares one ETagManager, so clearing it through the default lane
         // clears it for all of them.
         self.config.clearCache()
-    }
-
-    func post(attributionData: [String: Any],
-              network: AttributionNetwork,
-              appUserID: String,
-              completion: CustomerAPI.SimpleResponseHandler?) {
-        self.customer.post(attributionData: attributionData,
-                           network: network,
-                           appUserID: appUserID,
-                           completion: completion)
-    }
-
-    func post(adServicesToken: String,
-              appUserID: String,
-              completion: CustomerAPI.SimpleResponseHandler?) {
-        self.customer.post(adServicesToken: adServicesToken,
-                           appUserID: appUserID,
-                           completion: completion)
     }
 
     func isPurchaseAllowedByRestoreBehavior(

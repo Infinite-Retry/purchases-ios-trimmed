@@ -43,14 +43,6 @@ protocol PurchasesOrchestratorTests {
 
     // MARK: - Paywalls
 
-    // MARK: - AdServices and Attributes
-    func testPurchaseDoesNotPostAdServicesTokenIfNotEnabled() async throws
-
-    #if !os(tvOS) && !os(watchOS)
-    @available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *)
-    func testPurchasePostsAdServicesTokenAndSubscriberAttributes() async throws
-    #endif
-
     // MARK: - Promotional Offers
 
     func testGetPromotionalOfferWorksIfThereIsATransaction() async throws

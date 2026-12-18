@@ -33,8 +33,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
     var mockAttributes: [String: SubscriberAttribute]!
     var systemInfo: MockSystemInfo!
     var clock: TestClock!
-    var mockAttributionFetcher: MockAttributionFetcher!
-    var mockAttributionPoster: AttributionPoster!
     var mockOperationDispatcher: MockOperationDispatcher!
     var transactionPoster: TransactionPoster!
 
@@ -91,30 +89,14 @@ class PurchasesSubscriberAttributesTests: TestCase {
                                                        systemInfo: systemInfo,
                                                        requestTimeout: Configuration.storeKitRequestTimeoutDefault)
 
-        let platformInfo = Purchases.PlatformInfo(flavor: "iOS", version: "3.2.1")
-        let systemInfoAttribution = MockSystemInfo(platformInfo: platformInfo,
-                                                   finishTransactions: true)
-        self.mockAttributionFetcher = MockAttributionFetcher(attributionFactory: AttributionTypeFactory(),
-                                                             systemInfo: systemInfoAttribution)
         self.mockSubscriberAttributesManager = MockSubscriberAttributesManager(
             backend: self.mockBackend,
             deviceCache: self.mockDeviceCache,
-            operationDispatcher: self.mockOperationDispatcher,
-            attributionFetcher: self.mockAttributionFetcher,
-            attributionDataMigrator: AttributionDataMigrator(),
-            deviceIdentifierCollectionMode: .automatic
+            operationDispatcher: self.mockOperationDispatcher
         )
         self.mockIdentityManager = MockIdentityManager(mockAppUserID: "app_user", mockDeviceCache: self.mockDeviceCache)
-        self.mockAttributionPoster = AttributionPoster(deviceCache: self.mockDeviceCache,
-                                                       currentUserProvider: mockIdentityManager,
-                                                       backend: mockBackend,
-                                                       attributionFetcher: mockAttributionFetcher,
-                                                       subscriberAttributesManager: mockSubscriberAttributesManager,
-                                                       systemInfo: self.systemInfo)
         self.attribution = Attribution(subscriberAttributesManager: self.mockSubscriberAttributesManager,
-                                       currentUserProvider: self.mockIdentityManager,
-                                       attributionPoster: self.mockAttributionPoster,
-                                       systemInfo: self.systemInfo)
+                                       currentUserProvider: self.mockIdentityManager)
         self.mockOfflineEntitlementsManager = MockOfflineEntitlementsManager()
         self.mockPurchasedProductsFetcher = MockPurchasedProductsFetcher()
         self.mockTransactionFetcher = MockStoreKit2TransactionFetcher()
@@ -208,8 +190,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
             transactionPoster: self.transactionPoster
         )
         purchases = Purchases(appUserID: mockIdentityManager.currentAppUserID,
-                              attributionFetcher: mockAttributionFetcher,
-                              attributionPoster: mockAttributionPoster,
                               backend: mockBackend,
                               paymentQueueWrapper: self.mockPaymentQueueWrapper,
                               userDefaults: .computeDefault(),
@@ -375,33 +355,18 @@ class PurchasesSubscriberAttributesTests: TestCase {
         let subscriberAttributesManager = SubscriberAttributesManager(
             backend: self.mockBackend,
             deviceCache: self.mockDeviceCache,
-            operationDispatcher: self.mockOperationDispatcher,
-            attributionFetcher: self.mockAttributionFetcher,
-            attributionDataMigrator: AttributionDataMigrator(),
-            deviceIdentifierCollectionMode: .automatic
-        )
-        let attributionPoster = AttributionPoster(
-            deviceCache: self.mockDeviceCache,
-            currentUserProvider: self.mockIdentityManager,
-            backend: self.mockBackend,
-            attributionFetcher: self.mockAttributionFetcher,
-            subscriberAttributesManager: subscriberAttributesManager,
-            systemInfo: self.systemInfo
+            operationDispatcher: self.mockOperationDispatcher
         )
         let attribution = Attribution(
             subscriberAttributesManager: subscriberAttributesManager,
-            currentUserProvider: self.mockIdentityManager,
-            attributionPoster: attributionPoster,
-            systemInfo: self.systemInfo
+            currentUserProvider: self.mockIdentityManager
         )
         self.mockBackend.stubbedGetCustomerInfoResult = .success(.emptyInfo)
         self.mockBackend.deferredGetCustomerInfoCompletionGate.value = customerInfoResponseGate
-        self.mockAttributionFetcher.stubbedAuthorizationStatus = .authorized
-        self.mockDeviceCache.onStoreSubscriberAttribute = { [weak self] attribute, appUserID in
-            self?.mockDeviceCache.stubbedUnsyncedAttributesForAllUsersResult = [
-                appUserID: [attribute.key: attribute]
-            ]
-        }
+        let attribute = SubscriberAttribute(withKey: "band", value: "The Doors")
+        self.mockDeviceCache.stubbedUnsyncedAttributesForAllUsersResult = [
+            "app_user": [attribute.key: attribute]
+        ]
 
         self.setupPurchases(subscriberAttributes: attribution, isAnonymous: true)
         expect(self.mockBackend.invokedGetSubscriberDataCount).toEventually(equal(1))
@@ -419,7 +384,7 @@ class PurchasesSubscriberAttributesTests: TestCase {
         expect(self.mockBackend.invokedPostSubscriberAttributesCount).toEventually(equal(1))
         expect(self.mockBackend.invokedPostSubscriberAttributesCount).toNever(beGreaterThan(1))
         let postedAttributes = self.mockBackend.invokedPostSubscriberAttributesParameters?.subscriberAttributes
-        expect(postedAttributes?["$attConsentStatus"]?.value) == "authorized"
+        expect(postedAttributes?["band"]?.value) == "The Doors"
     }
 
     func testColdBootForegroundDoesNotSyncSubscriberAttributesAfterAppUserIDChanges() {
@@ -542,266 +507,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
             .to(equal((nil, purchases.appUserID)))
     }
 
-    func testSetAndClearAdjustID() {
-        setupPurchases()
-        purchases.attribution.setAdjustID("adjustIt")
-        purchases.attribution.setAdjustID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAdjustIDParametersList[0])
-            .to(equal(("adjustIt", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAdjustIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearAppsflyerID() {
-        setupPurchases()
-        purchases.attribution.setAppsflyerID("appsFly")
-        purchases.attribution.setAppsflyerID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAppsflyerIDParametersList[0])
-            .to(equal(("appsFly", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAppsflyerIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearFBAnonymousID() {
-        setupPurchases()
-        purchases.attribution.setFBAnonymousID("fb")
-        purchases.attribution.setFBAnonymousID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetFBAnonymousIDParametersList[0])
-            .to(equal(("fb", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetFBAnonymousIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearMparticleID() {
-        setupPurchases()
-        purchases.attribution.setMparticleID("Mpart")
-        purchases.attribution.setMparticleID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetMparticleIDParametersList[0])
-            .to(equal(("Mpart", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetMparticleIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearOnesignalID() {
-        setupPurchases()
-        purchases.attribution.setOnesignalID("oneSig")
-        purchases.attribution.setOnesignalID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalIDParametersList[0])
-            .to(equal(("oneSig", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearOnesignalUserID() {
-        setupPurchases()
-        purchases.attribution.setOnesignalUserID("oneSig")
-        purchases.attribution.setOnesignalUserID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalUserIDParametersList[0])
-            .to(equal(("oneSig", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalUserIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearAirshipChannelID() {
-        setupPurchases()
-        purchases.attribution.setAirshipChannelID("airship")
-        purchases.attribution.setAirshipChannelID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAirshipChannelIDParametersList[0])
-            .to(equal(("airship", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAirshipChannelIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearCleverTapID() {
-        setupPurchases()
-        purchases.attribution.setCleverTapID("clever")
-        purchases.attribution.setCleverTapID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetCleverTapIDParametersList[0])
-            .to(equal(("clever", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetCleverTapIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearAirbridgeDeviceID() {
-        setupPurchases()
-        purchases.attribution.setAirbridgeDeviceID("airbridge")
-        purchases.attribution.setAirbridgeDeviceID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAirbridgeDeviceIDParametersList[0])
-            .to(equal(("airbridge", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAirbridgeDeviceIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearKochavaDeviceID() {
-        setupPurchases()
-        purchases.attribution.setKochavaDeviceID("kochava")
-        purchases.attribution.setKochavaDeviceID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetKochavaDeviceIDParametersList[0])
-            .to(equal(("kochava", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetKochavaDeviceIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearSolarEngineDistinctId() {
-        setupPurchases()
-        purchases.attribution.setSolarEngineDistinctId("solarDistinct")
-        purchases.attribution.setSolarEngineDistinctId(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineDistinctIdParametersList[0])
-            .to(equal(("solarDistinct", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineDistinctIdParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearSolarEngineAccountId() {
-        setupPurchases()
-        purchases.attribution.setSolarEngineAccountId("solarAccount")
-        purchases.attribution.setSolarEngineAccountId(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineAccountIdParametersList[0])
-            .to(equal(("solarAccount", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineAccountIdParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearSolarEngineVisitorId() {
-        setupPurchases()
-        purchases.attribution.setSolarEngineVisitorId("solarVisitor")
-        purchases.attribution.setSolarEngineVisitorId(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineVisitorIdParametersList[0])
-            .to(equal(("solarVisitor", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetSolarEngineVisitorIdParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearSingularDeviceID() {
-        setupPurchases()
-        purchases.attribution.setSingularDeviceID("sdid")
-        purchases.attribution.setSingularDeviceID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetSingularDeviceIDParametersList[0])
-            .to(equal(("sdid", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetSingularDeviceIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearMixpanelDistinctID() {
-        setupPurchases()
-        purchases.attribution.setMixpanelDistinctID("mixp")
-        purchases.attribution.setMixpanelDistinctID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetMixpanelDistinctIDParametersList[0])
-            .to(equal(("mixp", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetMixpanelDistinctIDParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearFirebaseAppInstanceID() {
-        setupPurchases()
-        purchases.attribution.setFirebaseAppInstanceID("fireb")
-        purchases.attribution.setFirebaseAppInstanceID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetFirebaseAppInstanceIDParametersList[0]) ==
-        ("fireb", purchases.appUserID)
-        expect(self.mockSubscriberAttributesManager.invokedSetFirebaseAppInstanceIDParametersList[1]) ==
-        (nil, purchases.appUserID)
-    }
-
-    func testSetAndClearTenjinAnalyticsInstallationID() {
-        setupPurchases()
-        purchases.attribution.setTenjinAnalyticsInstallationID("tenjin")
-        purchases.attribution.setTenjinAnalyticsInstallationID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetTenjinAnalyticsInstallationIDParametersList[0]) ==
-        ("tenjin", purchases.appUserID)
-        expect(self.mockSubscriberAttributesManager.invokedSetTenjinAnalyticsInstallationIDParametersList[1]) ==
-        (nil, purchases.appUserID)
-    }
-
-    func testSetAndClearPostHogUserID() {
-        setupPurchases()
-        purchases.attribution.setPostHogUserID("posthog")
-        purchases.attribution.setPostHogUserID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetPostHogUserIDParametersList[0]) ==
-        ("posthog", purchases.appUserID)
-        expect(self.mockSubscriberAttributesManager.invokedSetPostHogUserIDParametersList[1]) ==
-        (nil, purchases.appUserID)
-    }
-
-    func testSetAndClearAmplitudeUserID() {
-        setupPurchases()
-        purchases.attribution.setAmplitudeUserID("amplitude")
-        purchases.attribution.setAmplitudeUserID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeUserIDParametersList[0]) ==
-        ("amplitude", purchases.appUserID)
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeUserIDParametersList[1]) ==
-        (nil, purchases.appUserID)
-    }
-
-    func testSetAndClearAmplitudeDeviceID() {
-        setupPurchases()
-        purchases.attribution.setAmplitudeDeviceID("amplitude")
-        purchases.attribution.setAmplitudeDeviceID(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeDeviceIDParametersList[0]) ==
-        ("amplitude", purchases.appUserID)
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeDeviceIDParametersList[1]) ==
-        (nil, purchases.appUserID)
-    }
-
-    func testSetAndClearMediaSource() {
-        setupPurchases()
-        purchases.attribution.setMediaSource("media")
-        purchases.attribution.setMediaSource(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetMediaSourceParametersList[0])
-            .to(equal(("media", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetMediaSourceParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearCampaign() {
-        setupPurchases()
-        purchases.attribution.setCampaign("testCampaign")
-        purchases.attribution.setCampaign(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetCampaignParametersList[0])
-            .to(equal(("testCampaign", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetCampaignParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearAdGroup() {
-        setupPurchases()
-        purchases.attribution.setAdGroup("anAdGroup")
-        purchases.attribution.setAdGroup(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAdGroupParametersList[0])
-            .to(equal(("anAdGroup", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAdGroupParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearAd() {
-        setupPurchases()
-        purchases.attribution.setAd("anAd")
-        purchases.attribution.setAd(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetAdParametersList[0])
-            .to(equal(("anAd", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetAdParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearKeyword() {
-        setupPurchases()
-        purchases.attribution.setKeyword("Akeyword")
-        purchases.attribution.setKeyword(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetKeywordParametersList[0])
-            .to(equal(("Akeyword", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetKeywordParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
-    func testSetAndClearCreative() {
-        setupPurchases()
-        purchases.attribution.setCreative("ImAnArtist")
-        purchases.attribution.setCreative(nil)
-        expect(self.mockSubscriberAttributesManager.invokedSetCreativeParametersList[0])
-            .to(equal(("ImAnArtist", purchases.appUserID)))
-        expect(self.mockSubscriberAttributesManager.invokedSetCreativeParametersList[1])
-            .to(equal((nil, purchases.appUserID)))
-    }
-
     func testSetDisplayNameMakesRightCalls() {
         setupPurchases()
 
@@ -840,211 +545,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
 
         expect(receivedPushToken) == tokenString
         expect(self.mockSubscriberAttributesManager.invokedSetPushTokenStringParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetAdjustIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAdjustID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAdjustIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAdjustIDParameters?.adjustID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAdjustIDParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetAppsflyerIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAppsflyerID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAppsflyerIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAppsflyerIDParameters?.appsflyerID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAppsflyerIDParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetFBAnonymousIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setFBAnonymousID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetFBAnonymousIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetFBAnonymousIDParameters?.fbAnonymousID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetFBAnonymousIDParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetMparticleIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setMparticleID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetMparticleIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetMparticleIDParameters?.mparticleID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetMparticleIDParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetOnesignalIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setOnesignalID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalIDParameters?.onesignalID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalIDParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetOnesignalUserIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setOnesignalUserID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalUserIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalUserIDParameters?.onesignalUserID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetOnesignalUserIDParameters?.appUserID) ==
-            mockIdentityManager.currentAppUserID
-    }
-
-    func testSetAirshipChannelIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAirshipChannelID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAirshipChannelIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAirshipChannelIDParameters?.airshipChannelID) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAirshipChannelIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetMixpanelDistinctIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setMixpanelDistinctID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetMixpanelDistinctIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetMixpanelDistinctIDParameters?.mixpanelDistinctID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetMixpanelDistinctIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetFirebaseAppInstanceIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setFirebaseAppInstanceID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetFirebaseAppInstanceIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetFirebaseAppInstanceIDParameters?.firebaseAppInstanceID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetFirebaseAppInstanceIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetTenjinAnalyticsInstallationIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setTenjinAnalyticsInstallationID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetTenjinAnalyticsInstallationIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetTenjinAnalyticsInstallationIDParameters?.tenjinID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetTenjinAnalyticsInstallationIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetPostHogUserIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setPostHogUserID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetPostHogUserIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetPostHogUserIDParameters?.postHogUserID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetPostHogUserIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetAmplitudeUserIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAmplitudeUserID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeUserIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeUserIDParameters?.amplitudeUserID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeUserIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetAmplitudeDeviceIDMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAmplitudeDeviceID("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeDeviceIDCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeDeviceIDParameters?.amplitudeDeviceID) ==
-        "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAmplitudeDeviceIDParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testSetMediaSourceMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setMediaSource("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetMediaSourceCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetMediaSourceParameters?.mediaSource) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetMediaSourceParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetCampaignMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setCampaign("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetCampaignCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetCampaignParameters?.campaign) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetCampaignParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetAdGroupMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAdGroup("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAdGroupCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAdGroupParameters?.adGroup) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAdGroupParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetAdMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setAd("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetAdCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetAdParameters?.ad) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetAdParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetKeywordMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setKeyword("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetKeywordCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetKeywordParameters?.keyword) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetKeywordParameters?.appUserID) == mockIdentityManager
-            .currentAppUserID
-    }
-
-    func testSetCreativeMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.setCreative("123abc")
-        expect(self.mockSubscriberAttributesManager.invokedSetCreativeCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedSetCreativeParameters?.creative) == "123abc"
-        expect(self.mockSubscriberAttributesManager.invokedSetCreativeParameters?.appUserID) ==
-        mockIdentityManager.currentAppUserID
-    }
-
-    func testCollectDeviceIdentifiersMakesRightCalls() {
-        setupPurchases()
-
-        Purchases.shared.attribution.collectDeviceIdentifiers()
-        expect(self.mockSubscriberAttributesManager.invokedCollectDeviceIdentifiersCount) == 1
-        expect(self.mockSubscriberAttributesManager.invokedCollectDeviceIdentifiersParameters?.appUserID) ==
         mockIdentityManager.currentAppUserID
     }
 
@@ -1091,34 +591,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
         mockIdentityManager.currentAppUserID
     }
 
-    @available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *)
-    @available(tvOS, unavailable)
-    @available(watchOS, unavailable)
-    func testPostReceiptMarksAdServicesTokenSyncedIfBackendSuccessfullySynced() async throws {
-        try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
-        try AvailabilityChecks.skipIfTVOrWatchOSOrMacOS()
-
-        self.setupPurchases()
-
-        let token = "token"
-
-        self.mockAttributionFetcher.adServicesTokenToReturn = token
-        // using automaticAdServicesAttributionTokenCollection because enableAdServicesAttributionTokenCollection
-        // automatically posts the token independently of purchases, which would make this test a false positive
-        self.attribution.automaticAdServicesAttributionTokenCollection = true
-
-        self.mockBackend.stubbedPostReceiptResult = .success(try CustomerInfo(data: self.emptyCustomerInfoData))
-
-        try await self.deliverPurchasedTransaction(MockStoreTransaction(productIdentifier: "com.product.id1"))
-
-        expect(self.mockBackend.invokedPostReceiptData) == true
-        await expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSent).toEventually(beTrue())
-        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentCount) == 1
-        expect(self.mockDeviceCache.invokedSetLatestNetworkAndAdvertisingIdsSentParameters) == (
-            [.adServices: token], self.mockIdentityManager.currentAppUserID
-        )
-    }
-
     func testPostReceiptDoesntMarkSubscriberAttributesSyncedIfBackendNotSuccessfullySynced() async throws {
         try AvailabilityChecks.iOS15APIAvailableOrSkipTest()
 
@@ -1146,25 +618,6 @@ class PurchasesSubscriberAttributesTests: TestCase {
             StoreKit2TransactionListener(delegate: nil, diagnosticsTracker: nil),
             updatedTransaction: transaction
         )
-    }
-
-    // MARK: - ATT consent status
-
-    func testUnsyncedAttributesByKeyDoesNotSetATTConsentStatus() {
-        let appUserID = mockIdentityManager.currentAppUserID
-
-        _ = self.attribution.unsyncedAttributesByKey(appUserID: appUserID)
-
-        expect(self.mockSubscriberAttributesManager.invokedSetATTConsentStatus) == false
-    }
-
-    func testSetATTConsentStatusForwardsToSubscriberAttributesManager() {
-        let appUserID = mockIdentityManager.currentAppUserID
-
-        self.attribution.setATTConsentStatus(forAppUserID: appUserID)
-
-        expect(self.mockSubscriberAttributesManager.invokedSetATTConsentStatus) == true
-        expect(self.mockSubscriberAttributesManager.invokedSetATTConsentStatusParameters?.appUserID) == appUserID
     }
 
     // MARK: - attributesForCurrentUser

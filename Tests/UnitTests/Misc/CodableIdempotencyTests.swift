@@ -463,7 +463,6 @@ class CodableIdempotencyTests: TestCase {
         expect(decoded.transactionData.presentedOfferingContext?.targetingContext?.revision) == 1
         expect(decoded.transactionData.presentedOfferingContext?.targetingContext?.ruleId) == "rule_789"
         expect(decoded.transactionData.metadata) == ["key": "value"]
-        expect(decoded.transactionData.aadAttributionToken) == "test_attribution_token"
         expect(decoded.transactionData.storeCountry) == "US"
 
         // Verify encoded receipt

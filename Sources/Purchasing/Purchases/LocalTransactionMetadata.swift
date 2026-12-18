@@ -134,7 +134,6 @@ private struct ProductRequestDataEncodedWrapper: Sendable, Codable {
 private struct PurchasedTransactionDataEncodedWrapper: Codable {
     private let unsyncedAttributes: SubscriberAttribute.Dictionary?
     private let metadata: [String: String]?
-    private let aadAttributionToken: String?
     private let storeCountry: String?
 
     // Raw properties of PresentedOfferingContext, to avoid making it `Codable` because it's public
@@ -148,7 +147,6 @@ private struct PurchasedTransactionDataEncodedWrapper: Codable {
     init(purchasedTransactionData: PurchasedTransactionData) {
         self.unsyncedAttributes = purchasedTransactionData.unsyncedAttributes
         self.metadata = purchasedTransactionData.metadata
-        self.aadAttributionToken = purchasedTransactionData.aadAttributionToken
         self.storeCountry = purchasedTransactionData.storeCountry
         self.offeringIdentifier = purchasedTransactionData.presentedOfferingContext?.offeringIdentifier
         self.placementIdentifier = purchasedTransactionData.presentedOfferingContext?.placementIdentifier
@@ -163,7 +161,6 @@ private struct PurchasedTransactionDataEncodedWrapper: Codable {
             presentedOfferingContext: self.presentedOfferingContext,
             unsyncedAttributes: self.unsyncedAttributes,
             metadata: self.metadata,
-            aadAttributionToken: self.aadAttributionToken,
             storeCountry: self.storeCountry
         )
     }

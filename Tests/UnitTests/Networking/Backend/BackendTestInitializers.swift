@@ -25,9 +25,8 @@ extension BackendLanes {
 
 extension Backend {
 
-    convenience init(backendConfig: BackendConfiguration,
-                     attributionFetcher: AttributionFetcher) {
-        self.init(lanes: BackendLanes(configuration: backendConfig), attributionFetcher: attributionFetcher)
+    convenience init(backendConfig: BackendConfiguration) {
+        self.init(lanes: BackendLanes(configuration: backendConfig))
     }
 
 }

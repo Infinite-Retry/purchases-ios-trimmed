@@ -25,12 +25,6 @@
   "request" : {
     "body" : {
       "app_user_id" : "user",
-      "attributes" : {
-        "$attConsentStatus" : {
-          "updated_at_ms" : 1678307200000,
-          "value" : "notDetermined"
-        }
-      },
       "fetch_token" : "YW4gYXdlc29tZWVyIHJlY2VpcHQ=",
       "initiation_source" : "queue",
       "is_restore" : true,

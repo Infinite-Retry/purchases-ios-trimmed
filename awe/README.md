@@ -25,6 +25,7 @@ Baseline, untouched 5.105.0: `__TEXT` 6.65 MB, `__DATA_CONST` 0.28 MB, `__DATA` 
 | Merge of 5.109.0, without multiseat and the new checkpoint, workflow, ads and paywall asset code | 3.18 MB |
 | Merge of 5.110.0, without its multiseat sheet and checkpoint fallback code | 3.18 MB |
 | Merge of 5.112.0, without its multiseat consent sheet and eligibility check | 3.18 MB |
+| Ad and attribution APIs, the AdServices token and ATT consent status | 3.10 MB |
 
 The 5.109.0 merge grew the probe by 55 KB: DPoP request signing for IAM tokens and pre-emptive token refresh, both
 inside `TokenManager`, which every request passes through even though AWE never enables IAM.
@@ -45,6 +46,17 @@ What the fork no longer does:
 - Promoted purchases arrive only through StoreKit 2 purchase intents (iOS 16.4+).
 - No multiseat subscriptions: no `with(seats:)`, tiered seat pricing or invitation sheets.
 - Nothing logs at debug or verbose. Tests that watched those lines to observe in-flight request sharing are deleted.
+- No ad or attribution APIs: no AdServices token, `addAttributionData`, attribution, analytics or messaging network
+  ID setters (`setAdjustID`, `setAppsflyerID`, `setMixpanelDistinctID`, ...), install attribution setters
+  (`setMediaSource`, `setCampaign`, ...), AppsFlyer or Appstack conversion data, or `collectDeviceIdentifiers()`.
+  Nothing looks up `ASIdentifierManager` or `ATTrackingManager`, receipt posts carry no `$attConsentStatus`, and
+  AdServices.framework isn't linked. Subscriber attributes remain for `setAttributes`, email, phone number, display
+  name and push token, and receipt posts leave out `attributes` when none are unsynced.
+- `DeviceIdentifierCollectionMode` keeps its three cases: `.automatic` now behaves like `.functional` (only the
+  `X-Apple-Device-Identifier` header), and `.manualOnly` sends no device identifier at all.
+- `switchUser(to:)` is public in every build, not only custom entitlements computation. It changes the app user ID on
+  the device with no login request and no aliasing, clears the old ID's cached customer info and offerings, and
+  refetches offerings.
 
 ## Working on it
 

@@ -253,15 +253,6 @@ extension HTTPRequest.Path {
                          fallbackRelativePath: "/v1/offerings")
     }
 
-    static func postAttributionData(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "post_attribution",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: false,
-                         needsNonceForSigning: false,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/attribution",
-                         iamPathComponent: "customer/attribution")
-    }
-
     static let postOfferForSigning = HTTPRequest.Path(name: "post_offer_for_signing",
                                                       etagBehavior: .send,
                                                       supportsSignatureVerification: false,
@@ -281,15 +272,6 @@ extension HTTPRequest.Path {
                          needsNonceForSigning: false,
                          pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/attributes",
                          iamPathComponent: "customer/attributes")
-    }
-
-    static func postAdServicesToken(appUserID: String) -> Self {
-        HTTPRequest.Path(name: "post_adservices_token",
-                         etagBehavior: .send,
-                         supportsSignatureVerification: false,
-                         needsNonceForSigning: false,
-                         pathComponent: "subscribers/\(appUserID.trimmedAndEscaped)/adservices_attribution",
-                         iamPathComponent: "customer/adservices_attribution")
     }
 
     static let getProductEntitlementMapping = HTTPRequest.Path(name: "get_product_entitlement_mapping",

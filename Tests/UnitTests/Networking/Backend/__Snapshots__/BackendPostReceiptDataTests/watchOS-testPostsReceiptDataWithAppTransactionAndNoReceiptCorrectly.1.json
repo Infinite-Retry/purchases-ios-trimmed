@@ -26,12 +26,6 @@
     "body" : {
       "app_transaction" : "some_jws_token",
       "app_user_id" : "user",
-      "attributes" : {
-        "$attConsentStatus" : {
-          "updated_at_ms" : 1678307200000,
-          "value" : "notDetermined"
-        }
-      },
       "initiation_source" : "purchase",
       "is_restore" : false,
       "observer_mode" : true,

@@ -19,14 +19,6 @@ import XCTest
 
 class StringExtensionsTests: TestCase {
 
-    func testROT13() {
-        let mangledTrackingClassName = "NGGenpxvatZnantre"
-        let mangledAuthStatusPropertyName = "genpxvatNhgubevmngvbaFgnghf"
-
-        expect(mangledTrackingClassName.rot13()) == "ATTrackingManager"
-        expect(mangledAuthStatusPropertyName.rot13()) == "trackingAuthorizationStatus"
-    }
-
     func testNotEmpty() {
         expect("".notEmpty).to(beNil())
         expect(" ".notEmpty) == " "

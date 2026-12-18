@@ -283,38 +283,6 @@ class MockDeviceCache: DeviceCache {
         invokedClearCustomerInfoCacheParametersList.append((appUserID, ()))
     }
 
-    var invokedClearLatestNetworkAndAdvertisingIdsSent = false
-    var invokedClearLatestNetworkAndAdvertisingIdsSentCount = 0
-    var invokedClearLatestNetworkAndAdvertisingIdsSentParameters: (appUserID: String?, Void)?
-    var invokedClearLatestNetworkAndAdvertisingIdsSentParametersList = [(appUserID: String?, Void)]()
-
-    override func clearLatestNetworkAndAdvertisingIdsSent(appUserID: String?) {
-        invokedClearLatestNetworkAndAdvertisingIdsSent = true
-        invokedClearLatestNetworkAndAdvertisingIdsSentCount += 1
-        invokedClearLatestNetworkAndAdvertisingIdsSentParameters = (appUserID, ())
-        invokedClearLatestNetworkAndAdvertisingIdsSentParametersList.append((appUserID, ()))
-    }
-
-    var invokedSetLatestNetworkAndAdvertisingIdsSent = false
-    var invokedSetLatestNetworkAndAdvertisingIdsSentCount = 0
-    var invokedSetLatestNetworkAndAdvertisingIdsSentParameters:
-        (adIdsByNetwork: [AttributionNetwork: String], appUserID: String?)?
-    var invokedSetLatestNetworkAndAdvertisingIdsSentParametersList =
-        [(adIdsByNetwork: [AttributionNetwork: String], appUserID: String?)]()
-
-    override func set(latestAdvertisingIdsByNetworkSent: [AttributionNetwork: String], appUserID: String) {
-        invokedSetLatestNetworkAndAdvertisingIdsSent = true
-        invokedSetLatestNetworkAndAdvertisingIdsSentCount += 1
-        invokedSetLatestNetworkAndAdvertisingIdsSentParameters = (latestAdvertisingIdsByNetworkSent, appUserID)
-        invokedSetLatestNetworkAndAdvertisingIdsSentParametersList.append(
-            (latestAdvertisingIdsByNetworkSent, appUserID)
-        )
-    }
-
-    override func latestAdvertisingIdsByNetworkSent(appUserID: String) -> [AttributionNetwork: String] {
-        return invokedSetLatestNetworkAndAdvertisingIdsSentParameters?.adIdsByNetwork ?? [:]
-    }
-
     var invokedCopySubscriberAttributes = false
     var invokedCopySubscriberAttributesCount = 0
     var invokedCopySubscriberAttributesParameters: (oldAppUserID: String, newAppUserID: String)?

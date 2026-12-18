@@ -29,7 +29,6 @@ class HTTPRequestTests: TestCase {
         .getCustomerInfo(appUserID: userID),
         .getOfferings(appUserID: userID),
         .logIn,
-        .postAttributionData(appUserID: userID),
         .postOfferForSigning,
         .postReceiptData,
         .postSubscriberAttributes(appUserID: userID),
@@ -64,9 +63,7 @@ class HTTPRequestTests: TestCase {
     private static let pathsWithUserID: [HTTPRequest.Path] = [
         .getCustomerInfo(appUserID: anonymousUser),
         .getOfferings(appUserID: anonymousUser),
-        .postAttributionData(appUserID: anonymousUser),
         .postSubscriberAttributes(appUserID: anonymousUser),
-        .postAdServicesToken(appUserID: anonymousUser),
         .isPurchaseAllowedByRestoreBehavior(appUserID: anonymousUser)
     ]
 
@@ -316,11 +313,9 @@ class HTTPRequestTests: TestCase {
     private static let iamPathComponentsByPath: [HTTPRequest.Path: String] = [
         .getCustomerInfo(appUserID: userID): "customer",
         .getOfferings(appUserID: userID): "customer/offerings",
-        .postAttributionData(appUserID: userID): "customer/attribution",
         .postOfferForSigning: "offers",
         .postReceiptData: "receipts",
         .postSubscriberAttributes(appUserID: userID): "customer/attributes",
-        .postAdServicesToken(appUserID: userID): "customer/adservices_attribution",
         .health: "health",
         .getProductEntitlementMapping: "product_entitlement_mapping",
         .postExternalPurchaseToken: "external_purchase_tokens",

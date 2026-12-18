@@ -570,9 +570,7 @@ extension Configuration {
 extension Configuration.APIKeyValidationResult {
 }
 
-/// Defines which device identifiers the SDK sends to RevenueCat without an explicit call.
-///
-/// ``Purchases/collectDeviceIdentifiers()`` collects them in every mode.
+/// Defines whether the SDK sends the device's `identifierForVendor` to RevenueCat.
 ///
 /// ### Related Symbols
 /// - ``Configuration/Builder/with(deviceIdentifierCollectionMode:)``
@@ -585,14 +583,7 @@ public final class DeviceIdentifierCollectionMode: NSObject {
 
     let value: Value
 
-    /// The SDK sends the device's `identifierForVendor` in the `X-Apple-Device-Identifier` header of
-    /// its requests, and collects device identifiers like IDFA, IDFV or IP, if available, when setting
-    /// the identifier for an attribution network. For example, when calling
-    /// ``Purchases/setAdjustID(_:)`` or ``Purchases/setAppsflyerID(_:)``.
-    /// This is required by some attribution networks to attribute installs and re-installs.
-    ///
-    /// The IDFA is all zeros unless the user has authorized tracking. The IDFV and IP are collected
-    /// regardless.
+    /// The same as ``functional``: this SDK has no attribution network APIs to collect identifiers for.
     @objc public static let automatic = DeviceIdentifierCollectionMode(.automatic)
 
     /// The SDK only sends the device's `identifierForVendor` in the `X-Apple-Device-Identifier` header
@@ -601,20 +592,12 @@ public final class DeviceIdentifierCollectionMode: NSObject {
     /// identifier derived from the device's MAC address instead.
     @objc public static let functional = DeviceIdentifierCollectionMode(.functional)
 
-    /// The SDK does not send the `X-Apple-Device-Identifier` header and only collects device
-    /// identifiers when ``Purchases/collectDeviceIdentifiers()`` is called.
+    /// The SDK does not send the `X-Apple-Device-Identifier` header.
     ///
     /// - Warning: RevenueCat needs the `X-Apple-Device-Identifier` header to validate StoreKit 1
     /// receipts created with a StoreKit Configuration file in Xcode. In this mode, those test
     /// purchases fail.
     @objc public static let manualOnly = DeviceIdentifierCollectionMode(.manualOnly)
-
-    var collectsAutomatically: Bool {
-        switch self.value {
-        case .automatic: return true
-        case .functional, .manualOnly: return false
-        }
-    }
 
     var sendsHeader: Bool {
         switch self.value {

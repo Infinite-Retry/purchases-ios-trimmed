@@ -1357,8 +1357,7 @@ class TransactionPosterTests: TestCase {
         let transactionId = "test_transaction_1"
         let transactionData = PurchasedTransactionData(
             presentedOfferingContext: .init(offeringIdentifier: "test_offering"),
-            unsyncedAttributes: ["$email": SubscriberAttribute(withKey: "$email", value: "test@test.com")],
-            aadAttributionToken: "test_token"
+            unsyncedAttributes: ["$email": SubscriberAttribute(withKey: "$email", value: "test@test.com")]
         )
         let metadata = LocalTransactionMetadata(
             transactionId: transactionId,
@@ -1398,7 +1397,6 @@ class TransactionPosterTests: TestCase {
         let resultTransactionData = results.first?.transactionData
         expect(resultTransactionData?.presentedOfferingContext?.offeringIdentifier) == "test_offering"
         expect(resultTransactionData?.unsyncedAttributes).toNot(beNil())
-        expect(resultTransactionData?.aadAttributionToken) == "test_token"
     }
 
 }

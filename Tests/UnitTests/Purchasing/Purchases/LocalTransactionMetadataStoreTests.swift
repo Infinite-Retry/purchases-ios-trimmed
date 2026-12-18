@@ -408,7 +408,6 @@ class LocalTransactionMetadataStoreTests: TestCase {
             ).withCheckpointIdentifier("checkout", traceID: "trace"),
             unsyncedAttributes: ["key": .init(attribute: .email, value: "test@example.com")],
             metadata: ["custom_key": "custom_value"],
-            aadAttributionToken: "test_token",
             storeCountry: "US"
         )
 
@@ -499,7 +498,6 @@ class LocalTransactionMetadataStoreE2ETests: TestCase {
         expect(retrieved?.transactionData.presentedOfferingContext?.checkpointIdentifier)
             == "integration_checkpoint"
         expect(retrieved?.transactionData.metadata) == originalMetadata.transactionData.metadata
-        expect(retrieved?.transactionData.aadAttributionToken) == originalMetadata.transactionData.aadAttributionToken
         expect(retrieved?.transactionData.storeCountry) == originalMetadata.transactionData.storeCountry
 
         // Verify encoded receipt
@@ -1004,7 +1002,6 @@ class LocalTransactionMetadataStoreE2ETests: TestCase {
             ).withCheckpointIdentifier("integration_checkpoint", traceID: nil),
             unsyncedAttributes: nil,
             metadata: ["integration_key": "integration_value", "another_key": "another_value"],
-            aadAttributionToken: "integration_attribution_token",
             storeCountry: "US"
         )
 

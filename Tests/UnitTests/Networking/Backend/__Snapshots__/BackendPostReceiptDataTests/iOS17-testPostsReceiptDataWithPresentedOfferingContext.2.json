@@ -25,12 +25,6 @@
         "revision" : 1,
         "rule_id" : "abc123"
       },
-      "attributes" : {
-        "$attConsentStatus" : {
-          "updated_at_ms" : 1678307200000,
-          "value" : "authorized"
-        }
-      },
       "currency" : "BFD",
       "fetch_token" : "YW4gYXdlc29tZSByZWNlaXB0",
       "initiation_source" : "purchase",

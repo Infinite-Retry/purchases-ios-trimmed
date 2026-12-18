@@ -116,8 +116,6 @@ final class BackendLanesTests: TestCase {
             eTagManager: eTagManager,
             tokenManager: MockTokenManager(),
             operationDispatcher: OperationDispatcher(),
-            attributionFetcher: AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                   systemInfo: systemInfo),
             offlineCustomerInfoCreator: nil,
             diagnosticsTracker: nil,
             timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .default)

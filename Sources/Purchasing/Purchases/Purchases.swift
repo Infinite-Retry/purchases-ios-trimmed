@@ -262,8 +262,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         }
     }
 
-    private let attributionFetcher: AttributionFetcher
-    private let attributionPoster: AttributionPoster
     private let _authentication: Authentication
     private let externalPurchaseManager: ExternalPurchaseManager
     private let backend: Backend
@@ -345,8 +343,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         let eTagManager = ETagManager()
         let accessGroup = keychainAccessGroup.map { Keychain.AccessGroup(accessGroup: $0, appIdentifier: apiKey) }
         let tokenManager = TokenManager(enabled: iamEnabled, storage: Keychain(access: accessGroup))
-        let attributionTypeFactory = AttributionTypeFactory()
-        let attributionFetcher = AttributionFetcher(attributionFactory: attributionTypeFactory, systemInfo: systemInfo)
         let userDefaults = userDefaults ?? UserDefaults.computeDefault()
         let deviceCache = DeviceCache(systemInfo: systemInfo, userDefaults: userDefaults)
 
@@ -367,7 +363,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             eTagManager: eTagManager,
             tokenManager: tokenManager,
             operationDispatcher: operationDispatcher,
-            attributionFetcher: attributionFetcher,
             offlineCustomerInfoCreator: .createIfAvailable(
                 with: purchasedProductsFetcher,
                 productEntitlementMappingFetcher: deviceCache,
@@ -431,14 +426,10 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
                                                       systemInfo: systemInfo)
         }
 
-        let attributionDataMigrator = AttributionDataMigrator()
         let subscriberAttributesManager = SubscriberAttributesManager(
             backend: backend,
             deviceCache: deviceCache,
-            operationDispatcher: operationDispatcher,
-            attributionFetcher: attributionFetcher,
-            attributionDataMigrator: attributionDataMigrator,
-            deviceIdentifierCollectionMode: deviceIdentifierCollectionMode)
+            operationDispatcher: operationDispatcher)
         let identityManager = IdentityManager(deviceCache: deviceCache,
                                               systemInfo: systemInfo,
                                               backend: backend,
@@ -450,16 +441,8 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         customerInfoManager.currentUserProvider = identityManager
         tokenManager.currentUserProvider = identityManager
 
-        let attributionPoster = AttributionPoster(deviceCache: deviceCache,
-                                                  currentUserProvider: identityManager,
-                                                  backend: backend,
-                                                  attributionFetcher: attributionFetcher,
-                                                  subscriberAttributesManager: subscriberAttributesManager,
-                                                  systemInfo: systemInfo)
         let subscriberAttributes = Attribution(subscriberAttributesManager: subscriberAttributesManager,
-                                               currentUserProvider: identityManager,
-                                               attributionPoster: attributionPoster,
-                                               systemInfo: systemInfo)
+                                               currentUserProvider: identityManager)
         let trialOrIntroPriceChecker = CachingTrialOrIntroPriceEligibilityChecker(
             checker: TrialOrIntroPriceEligibilityChecker(systemInfo: systemInfo,
                                                          backend: backend,
@@ -574,8 +557,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         )
 
         self.init(appUserID: appUserID,
-                  attributionFetcher: attributionFetcher,
-                  attributionPoster: attributionPoster,
                   backend: backend,
                   paymentQueueWrapper: paymentQueueWrapper,
                   userDefaults: userDefaults,
@@ -604,8 +585,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
 
     // swiftlint:disable:next function_body_length
     init(appUserID: String?,
-         attributionFetcher: AttributionFetcher,
-         attributionPoster: AttributionPoster,
          backend: Backend,
          paymentQueueWrapper: PaymentQueueWrapper,
          userDefaults: UserDefaults,
@@ -641,8 +620,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
             fatalError(Strings.configure.custom_entitlements_computation_enabled_but_no_app_user_id.description)
         }
 
-        self.attributionFetcher = attributionFetcher
-        self.attributionPoster = attributionPoster
         self.backend = backend
         self.paymentQueueWrapper = paymentQueueWrapper
         self.offeringsFactory = offeringsFactory
@@ -688,19 +665,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         #endif
 
         self.purchasesOrchestrator.delegate = self
-        #if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-        self.attribution.syncAttributesAndOfferingsIfNeededHandler = { completion in
-            completion(nil, NewErrorUtils.featureNotAvailableInCustomEntitlementsComputationModeError().asPublicError)
-        }
-        #else
-        self.attribution.syncAttributesAndOfferingsIfNeededHandler = { [weak self] completion in
-            guard let self else {
-                completion(nil, nil)
-                return
-            }
-            self.syncAttributesAndOfferingsIfNeeded(completion: completion)
-        }
-        #endif
 
         // Don't update caches or run health checks in the background to avoid too many users
         // hitting the backend concurrently when launched through a notification at the same time.
@@ -713,8 +677,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         self.paymentQueueWrapper.delegate = purchasesOrchestrator
 
         self.subscribeToAppStateNotifications()
-
-        self.attributionPoster.postPostponedAttributionDataIfNeeded()
 
         self.customerInfoObservationDisposable = customerInfoManager.monitorChanges { [weak self] old, new in
             guard let self = self else { return }
@@ -786,19 +748,6 @@ public typealias StartPurchaseBlock = (@escaping PurchaseCompletedBlock) -> Void
         return newInstance
     }
 
-}
-
-// MARK: Attribution
-
-extension Purchases {
-
-    #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-    private func post(attributionData data: [String: Any],
-                      fromNetwork network: AttributionNetwork,
-                      forNetworkUserId networkUserId: String?) {
-        attributionPoster.post(attributionData: data, fromNetwork: network, networkUserId: networkUserId)
-    }
-    #endif
 }
 
 // MARK: Identity
@@ -994,22 +943,23 @@ extension Purchases: InternalAuthenticatorDelegate {
 
 }
 
-// - MARK: - Custom entitlement computation API
-
 extension Purchases {
 
-#if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-    ///
-    /// Updates the current appUserID to a new one, without associating the two.
-    /// - Important: This method is **only available** in Custom Entitlements Computation mode.
-    /// Receipts posted by the SDK to the RevenueCat backend after calling this method will be sent
-    /// with the newAppUserID.
-    ///
+    /// Switches the current app user ID to `newAppUserID` on this device, with no login request and no aliasing
+    /// of the two IDs. The previous ID's cached customer info and offerings are cleared and offerings are fetched
+    /// for the new one. Receipts posted afterwards are sent with `newAppUserID`.
     @objc(switchUserToNewAppUserID:)
     public func switchUser(to newAppUserID: String) {
         self.internalSwitchUser(to: newAppUserID)
     }
 
+}
+
+// - MARK: - Custom entitlement computation API
+
+extension Purchases {
+
+#if ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
     /// Queries whether a purchase made by the current appUserId is allowed by the app's restore behavior.
     ///
     /// For more information, see https://www.revenuecat.com/docs/projects/restore-behavior
@@ -1866,43 +1816,6 @@ public extension Purchases {
         set { self.systemInfo.finishTransactions = newValue }
     }
 
-    #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-
-    /**
-     * Deprecated
-     */
-    @available(*, deprecated, message: "Use the set<NetworkId> functions instead")
-    @objc static func addAttributionData(_ data: [String: Any], fromNetwork network: AttributionNetwork) {
-        self.addAttributionData(data, from: network, forNetworkUserId: nil)
-    }
-
-    /**
-     * Send your attribution data to RevenueCat so you can track the revenue generated by your different campaigns.
-     *
-     * - Parameter data: Dictionary provided by the network.
-     * - Parameter network: Enum for the network the data is coming from, see ``AttributionNetwork`` for supported
-     * networks.
-     * - Parameter networkUserId: User Id that should be sent to the network. Default is the current App User Id.
-     *
-     * #### Related articles
-     * - [Attribution](https://docs.revenuecat.com/docs/attribution)
-     */
-    @available(*, deprecated, message: "Use the set<NetworkId> functions instead")
-    @objc(addAttributionData:fromNetwork:forNetworkUserId:)
-    static func addAttributionData(_ data: [String: Any],
-                                   from network: AttributionNetwork,
-                                   forNetworkUserId networkUserId: String?) {
-        if Self.isConfigured {
-            Self.shared.post(attributionData: data, fromNetwork: network, forNetworkUserId: networkUserId)
-        } else {
-            AttributionPoster.store(postponedAttributionData: data,
-                                    fromNetwork: network,
-                                    forNetworkUserId: networkUserId)
-        }
-    }
-
-    #endif
-
 }
 
 // @unchecked because:
@@ -2099,16 +2012,6 @@ private extension Purchases {
         self.transactionMetadataSyncHelper.syncIfNeeded(
             allowSharingAppStoreAccount: self.purchasesOrchestrator.allowSharingAppStoreAccount
         )
-
-        #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
-
-        #if os(iOS) || os(macOS) || VISION_OS
-        if #available(iOS 14.3, macOS 11.1, macCatalyst 14.3, *) {
-            self.attribution.postAdServicesTokenOncePerInstallIfNeeded()
-        }
-        #endif
-
-        #endif
     }
 
     @objc func applicationDidEnterBackground() {

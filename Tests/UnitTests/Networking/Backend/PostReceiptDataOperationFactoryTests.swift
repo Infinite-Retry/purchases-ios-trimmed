@@ -46,83 +46,6 @@ class PostReceiptDataOperationFactoryTests: TestCase {
         )
     }
 
-    func testCacheKeyStabilityWhenOnlyAttributeTimestampChanges() {
-        let time1 = Date(timeIntervalSince1970: 1000)
-        let time2 = Date(timeIntervalSince1970: 2000)
-        let dateProvider1 = MockDateProvider(stubbedNow: time1)
-        let dateProvider2 = MockDateProvider(stubbedNow: time2)
-
-        let attribute1 = SubscriberAttribute(
-            withKey: "test_key",
-            value: "test_value",
-            dateProvider: dateProvider1,
-            ignoreTimeInCacheIdentity: true
-        )
-        let attribute2 = SubscriberAttribute(
-            withKey: "test_key",
-            value: "test_value",
-            dateProvider: dateProvider2,
-            ignoreTimeInCacheIdentity: true
-        )
-
-        let config = self.createConfig()
-
-        let postData1 = PostReceiptDataOperation.PostData(
-            transactionData: .init(
-                presentedOfferingContext: nil,
-                unsyncedAttributes: [attribute1.key: attribute1],
-                storeCountry: nil
-            ),
-            postReceiptSource: .init(isRestore: false, initiationSource: .queue),
-            appUserID: self.appUserID,
-            productData: nil,
-            receipt: self.receipt,
-            observerMode: false,
-            purchaseCompletedBy: .revenueCat,
-            testReceiptIdentifier: nil,
-            appTransaction: nil,
-            transactionId: nil,
-            containsAttributionData: false,
-            sdkOriginated: false
-        )
-
-        let postData2 = PostReceiptDataOperation.PostData(
-            transactionData: .init(
-                presentedOfferingContext: nil,
-                unsyncedAttributes: [attribute2.key: attribute2],
-                storeCountry: nil
-            ),
-            postReceiptSource: .init(isRestore: false, initiationSource: .queue),
-            appUserID: self.appUserID,
-            productData: nil,
-            receipt: self.receipt,
-            observerMode: false,
-            purchaseCompletedBy: .revenueCat,
-            testReceiptIdentifier: nil,
-            appTransaction: nil,
-            transactionId: nil,
-            containsAttributionData: false,
-            sdkOriginated: false
-        )
-
-        let factory1 = PostReceiptDataOperation.createFactory(
-            configuration: config,
-            postData: postData1,
-            customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>(),
-            offlineCustomerInfoCreator: nil
-        )
-
-        let factory2 = PostReceiptDataOperation.createFactory(
-            configuration: config,
-            postData: postData2,
-            customerInfoCallbackCache: CallbackCache<CustomerInfoCallback>(),
-            offlineCustomerInfoCreator: nil
-        )
-
-        // Cache keys should be the same even though timestamps differ when ignoreTimeInCacheIdentity is true
-        expect(factory1.cacheKey) == factory2.cacheKey
-    }
-
     func testCacheKeyDifferenceWhenOnlyAttributeTimestampChanges() {
         let time1 = Date(timeIntervalSince1970: 1000)
         let time2 = Date(timeIntervalSince1970: 2000)
@@ -132,14 +55,12 @@ class PostReceiptDataOperationFactoryTests: TestCase {
         let attribute1 = SubscriberAttribute(
             withKey: "test_key",
             value: "test_value",
-            dateProvider: dateProvider1,
-            ignoreTimeInCacheIdentity: false
+            dateProvider: dateProvider1
         )
         let attribute2 = SubscriberAttribute(
             withKey: "test_key",
             value: "test_value",
-            dateProvider: dateProvider2,
-            ignoreTimeInCacheIdentity: false
+            dateProvider: dateProvider2
         )
 
         let config = self.createConfig()
@@ -196,7 +117,7 @@ class PostReceiptDataOperationFactoryTests: TestCase {
             offlineCustomerInfoCreator: nil
         )
 
-        // Cache keys should be different when timestamps differ and ignoreTimeInCacheIdentity is false
+        // Cache keys should be different when timestamps differ
         expect(factory1.cacheKey) != factory2.cacheKey
     }
 

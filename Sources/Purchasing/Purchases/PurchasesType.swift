@@ -60,6 +60,12 @@ public protocol PurchasesType: AnyObject {
      */
     var delegate: PurchasesDelegate? { get set }
 
+    /// Switches the current app user ID to `newAppUserID` on this device, with no login request and no aliasing
+    /// of the two IDs. The previous ID's cached customer info and offerings are cleared and offerings are fetched
+    /// for the new one. Receipts posted afterwards are sent with `newAppUserID`.
+    @objc(switchUserToNewAppUserID:)
+    func switchUser(to newAppUserID: String)
+
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
 
         /**
@@ -936,8 +942,7 @@ public protocol PurchasesType: AnyObject {
     #if !ENABLE_CUSTOM_ENTITLEMENT_COMPUTATION
 
         /**
-         * ``Attribution`` object that is responsible for all explicit attribution APIs
-         * as well as subscriber attributes that RevenueCat offers.
+         * ``Attribution`` object that is responsible for the subscriber attributes that RevenueCat offers.
          *
          * #### Example:
          *

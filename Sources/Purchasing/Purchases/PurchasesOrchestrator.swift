@@ -48,12 +48,6 @@ final class PurchasesOrchestrator {
     private let isSyncingCachedTransactionMetadata: Atomic<Bool> = .init(false)
 
     private var appUserID: String { self.currentUserProvider.currentAppUserID }
-    /// Refreshes the cached ATT consent status and returns all unsynced subscriber attributes.
-    private func refreshATTStatusAndGetUnsyncedAttributes() -> SubscriberAttribute.Dictionary {
-        let appUserID = self.appUserID
-        self.attribution.setATTConsentStatus(forAppUserID: appUserID)
-        return self.attribution.unsyncedAttributesByKey(appUserID: appUserID)
-    }
 
     private let productsManager: ProductsManagerType
     private let paymentQueueWrapper: PaymentQueueWrapper
@@ -1083,12 +1077,10 @@ extension PurchasesOrchestrator: StoreKit2TransactionListenerDelegate {
         let offeringContext = cached?.offeringContext
 
         let storefront = await self.storefront(from: transaction)
-        let subscriberAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
-        let adServicesToken = await self.attribution.unsyncedAdServicesToken
+        let subscriberAttributes = self.attribution.unsyncedAttributesByKey(appUserID: self.appUserID)
         let transactionData: PurchasedTransactionData = .init(
             presentedOfferingContext: offeringContext,
             unsyncedAttributes: subscriberAttributes,
-            aadAttributionToken: adServicesToken,
             storeCountry: storefront?.countryCode
         )
         let purchaseSource: PostReceiptSource = .init(
@@ -1299,7 +1291,7 @@ private extension PurchasesOrchestrator {
                                   initiationSource: PostReceiptSource.InitiationSource,
                                   completion: (@Sendable (Result<CustomerInfo, PurchasesError>) -> Void)?) {
         let currentAppUserID = self.appUserID
-        let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
+        let unsyncedAttributes = self.attribution.unsyncedAttributesByKey(appUserID: currentAppUserID)
 
         _ = Task<Void, Never> {
             let transaction = await self.transactionFetcher.firstVerifiedTransaction
@@ -1420,7 +1412,6 @@ private extension PurchasesOrchestrator {
 
         self.attribution.markSyncedIfNeeded(
             subscriberAttributes: transactionData?.unsyncedAttributes,
-            adServicesToken: transactionData?.aadAttributionToken,
             appUserID: appUserID,
             error: result.error
         )
@@ -1642,13 +1633,11 @@ extension PurchasesOrchestrator {
     ) async throws -> CustomerInfo {
         let cached = self.getAndRemoveCachedPurchaseContext(for: transaction)
         let offeringContext = presentedOfferingContext ?? cached?.offeringContext
-        let unsyncedAttributes = self.refreshATTStatusAndGetUnsyncedAttributes()
-        let adServicesToken = await self.attribution.unsyncedAdServicesToken
+        let unsyncedAttributes = self.attribution.unsyncedAttributesByKey(appUserID: self.appUserID)
         let transactionData: PurchasedTransactionData = .init(
             presentedOfferingContext: offeringContext,
             unsyncedAttributes: unsyncedAttributes,
             metadata: metadata,
-            aadAttributionToken: adServicesToken,
             storeCountry: transaction.storefront?.countryCode
         )
         let purchaseSource: PostReceiptSource = .init(isRestore: self.allowSharingAppStoreAccount,

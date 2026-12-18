@@ -159,6 +159,10 @@ extension MockPurchases: PurchasesType {
         self.unimplemented()
     }
 
+    func switchUser(to newAppUserID: String) {
+        self.unimplemented()
+    }
+
     func logIn(
         _ appUserID: String,
         completion: @escaping (CustomerInfo?,
@@ -386,82 +390,6 @@ extension MockPurchases: PurchasesType {
     }
 
     func setPushTokenString(_ pushToken: String?) {
-        self.unimplemented()
-    }
-
-    func setAdjustID(_ adjustID: String?) {
-        self.unimplemented()
-    }
-
-    func setAppsflyerID(_ appsflyerID: String?) {
-        self.unimplemented()
-    }
-
-    func setFBAnonymousID(_ fbAnonymousID: String?) {
-        self.unimplemented()
-    }
-
-    func setMparticleID(_ mparticleID: String?) {
-        self.unimplemented()
-    }
-
-    func setOnesignalID(_ onesignalID: String?) {
-        self.unimplemented()
-    }
-
-    func setMediaSource(_ mediaSource: String?) {
-        self.unimplemented()
-    }
-
-    func setCampaign(_ campaign: String?) {
-        self.unimplemented()
-    }
-
-    func setAdGroup(_ adGroup: String?) {
-        self.unimplemented()
-    }
-
-    func setAd(_ value: String?) {
-        self.unimplemented()
-    }
-
-    func setKeyword(_ keyword: String?) {
-        self.unimplemented()
-    }
-
-    func setCreative(_ creative: String?) {
-        self.unimplemented()
-    }
-
-    func setCleverTapID(_ cleverTapID: String?) {
-        self.unimplemented()
-    }
-
-    func setMixpanelDistinctID(_ mixpanelDistinctID: String?) {
-        self.unimplemented()
-    }
-
-    func setFirebaseAppInstanceID(_ firebaseAppInstanceID: String?) {
-        self.unimplemented()
-    }
-
-    func setTenjinAnalyticsInstallationID(_ tenjinAnalyticsInstallationID: String?) {
-        self.unimplemented()
-    }
-
-    func setPostHogUserID(_ postHogUserID: String?) {
-        self.unimplemented()
-    }
-
-    func setAmplitudeUserID(_ amplitudeUserID: String?) {
-        self.unimplemented()
-    }
-
-    func setAmplitudeDeviceID(_ amplitudeDeviceID: String?) {
-        self.unimplemented()
-    }
-
-    func collectDeviceIdentifiers() {
         self.unimplemented()
     }
 

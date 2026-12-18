@@ -53,10 +53,6 @@ class BasePurchasesTests: TestCase {
         self.mockOperationDispatcher = MockOperationDispatcher()
         self.identityManager = MockIdentityManager(mockAppUserID: Self.appUserID, mockDeviceCache: self.deviceCache)
         self.tokenManager = MockTokenManager()
-        let platformInfo = Purchases.PlatformInfo(flavor: "iOS", version: "4.4.0")
-        let systemInfoAttribution = MockSystemInfo(platformInfo: platformInfo, finishTransactions: true)
-        self.attributionFetcher = MockAttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                         systemInfo: systemInfoAttribution)
         self.mockProductEntitlementMappingFetcher = MockProductEntitlementMappingFetcher()
         self.mockPurchasedProductsFetcher = MockPurchasedProductsFetcher()
         self.mockTransactionFetcher = MockStoreKit2TransactionFetcher()
@@ -72,26 +68,14 @@ class BasePurchasesTests: TestCase {
                                           systemInfo: self.systemInfo,
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: MockDateProvider(stubbedNow: MockBackend.referenceDate))
-        self.backend = MockBackend(mockBackendConfig: config,
-                                   attributionFetcher: self.attributionFetcher)
+        self.backend = MockBackend(mockBackendConfig: config)
         self.subscriberAttributesManager = MockSubscriberAttributesManager(
             backend: self.backend,
             deviceCache: self.deviceCache,
-            operationDispatcher: self.mockOperationDispatcher,
-            attributionFetcher: self.attributionFetcher,
-            attributionDataMigrator: AttributionDataMigrator(),
-            deviceIdentifierCollectionMode: .automatic
+            operationDispatcher: self.mockOperationDispatcher
         )
-        self.attributionPoster = AttributionPoster(deviceCache: self.deviceCache,
-                                                   currentUserProvider: self.identityManager,
-                                                   backend: self.backend,
-                                                   attributionFetcher: self.attributionFetcher,
-                                                   subscriberAttributesManager: self.subscriberAttributesManager,
-                                                   systemInfo: self.systemInfo)
         self.attribution = Attribution(subscriberAttributesManager: self.subscriberAttributesManager,
-                                       currentUserProvider: self.identityManager,
-                                       attributionPoster: self.attributionPoster,
-                                       systemInfo: self.systemInfo)
+                                       currentUserProvider: self.identityManager)
         self.mockOfflineEntitlementsManager = MockOfflineEntitlementsManager()
         self.mockLocalTransactionMetadataStore = MockLocalTransactionMetadataStore()
         self.customerInfoManager = CustomerInfoManager(offlineEntitlementsManager: self.mockOfflineEntitlementsManager,
@@ -160,8 +144,6 @@ class BasePurchasesTests: TestCase {
     var clock: TestClock!
     var systemInfo: MockSystemInfo!
     var mockOperationDispatcher: MockOperationDispatcher!
-    var attributionFetcher: MockAttributionFetcher!
-    var attributionPoster: AttributionPoster!
     var customerInfoManager: CustomerInfoManager!
     var mockOfferingsManager: MockOfferingsManager!
     var mockOfflineEntitlementsManager: MockOfflineEntitlementsManager!
@@ -285,8 +267,6 @@ class BasePurchasesTests: TestCase {
         self.transactionMetadataSyncHelper = transactionMetadataSyncHelper
 
         self.purchases = Purchases(appUserID: appUserId,
-                                   attributionFetcher: self.attributionFetcher,
-                                   attributionPoster: self.attributionPoster,
                                    backend: self.backend,
                                    paymentQueueWrapper: paymentQueueWrapper,
                                    userDefaults: self.userDefaults,
@@ -388,7 +368,6 @@ extension BasePurchasesTests {
     enum MockBackendOperation: String {
         case getCustomerInfo
         case postReceipt
-        case postAttribution
     }
 
     final class MockBackend: Backend {
@@ -398,9 +377,8 @@ extension BasePurchasesTests {
         /// Tracks the order in which backend methods are called.
         var callOrder: [MockBackendOperation] = []
 
-        convenience init(mockBackendConfig backendConfig: BackendConfiguration,
-                         attributionFetcher: AttributionFetcher) {
-            let customer = CustomerAPI(backendConfig: backendConfig, attributionFetcher: attributionFetcher)
+        convenience init(mockBackendConfig backendConfig: BackendConfiguration) {
+            let customer = CustomerAPI(backendConfig: backendConfig)
             let identity = IdentityAPI(backendConfig: backendConfig)
             let token = TokenAPI(backendConfig: backendConfig)
             let offerings = OfferingsAPI(backendConfig: backendConfig)
@@ -497,32 +475,6 @@ extension BasePurchasesTests {
             completion(self.postReceiptResult ?? .failure(.missingAppUserID()))
         }
 
-        var invokedPostAttributionData = false
-        var invokedPostAttributionDataCount = 0
-        var invokedPostAttributionDataParameters: (
-            data: [String: Any]?,
-            network: AttributionNetwork,
-            appUserID: String?
-        )?
-        var invokedPostAttributionDataParametersList = [(data: [String: Any]?,
-                                                         network: AttributionNetwork,
-                                                         appUserID: String?)]()
-        var stubbedPostAttributionDataCompletionResult: (BackendError?, Void)?
-
-        override func post(attributionData: [String: Any],
-                           network: AttributionNetwork,
-                           appUserID: String,
-                           completion: ((BackendError?) -> Void)? = nil) {
-            self.callOrder.append(.postAttribution)
-            self.invokedPostAttributionData = true
-            self.invokedPostAttributionDataCount += 1
-            self.invokedPostAttributionDataParameters = (attributionData, network, appUserID)
-            self.invokedPostAttributionDataParametersList.append((attributionData, network, appUserID))
-            if let result = stubbedPostAttributionDataCompletionResult {
-                completion?(result.0)
-            }
-        }
-
         var invokedIsPurchaseAllowedByRestoreBehavior = false
         var invokedIsPurchaseAllowedByRestoreBehaviorCount = 0
         var invokedIsPurchaseAllowedByRestoreBehaviorParameters:
@@ -560,7 +512,6 @@ private extension BasePurchasesTests {
         self.mockProductsManager = nil
         self.backend = nil
         self.httpClient = nil
-        self.attributionFetcher = nil
         self.purchasesDelegate.makeDeferredPurchase = nil
         self.purchasesDelegate = nil
         self.systemInfo = nil
@@ -568,7 +519,6 @@ private extension BasePurchasesTests {
         self.subscriberAttributesManager = nil
         self.trialOrIntroPriceEligibilityChecker = nil
         self.cachingTrialOrIntroPriceEligibilityChecker = nil
-        self.attributionPoster = nil
         self.attribution = nil
         self.customerInfoManager = nil
         self.identityManager = nil

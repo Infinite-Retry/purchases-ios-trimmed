@@ -21,52 +21,40 @@ struct SubscriberAttribute: Hashable {
     let value: String
     var isSynced: Bool
 
-    /// Whether the `setTime` should be ignored when generating the `individualizedCacheKeyPart`.
-    ///
-    /// If `true`, two attributes with the same `key` and `value` but different `setTime` will be treated as
-    /// identical (e.g. to avoid duplicate Post Receipt requests when only `updated_at_ms` differs).
-    let ignoreTimeInCacheIdentity: Bool
-
     init(
         withKey key: String,
         value: String?,
         isSynced: Bool,
-        setTime: Date,
-        ignoreTimeInCacheIdentity: Bool = false
+        setTime: Date
     ) {
         self.key = key
         self.value = value ?? ""
         self.isSynced = isSynced
         self.setTime = setTime
-        self.ignoreTimeInCacheIdentity = ignoreTimeInCacheIdentity
     }
 
     init(
         withKey key: String,
         value: String?,
-        dateProvider: DateProvider = DateProvider(),
-        ignoreTimeInCacheIdentity: Bool = false
+        dateProvider: DateProvider = DateProvider()
     ) {
         self.init(
             withKey: key,
             value: value,
             isSynced: false,
-            setTime: dateProvider.now(),
-            ignoreTimeInCacheIdentity: ignoreTimeInCacheIdentity
+            setTime: dateProvider.now()
         )
     }
 
     init(
         attribute: ReservedSubscriberAttribute,
         value: String?,
-        dateProvider: DateProvider = DateProvider(),
-        ignoreTimeInCacheIdentity: Bool = false
+        dateProvider: DateProvider = DateProvider()
     ) {
         self.init(
             withKey: attribute.rawValue,
             value: value,
-            dateProvider: dateProvider,
-            ignoreTimeInCacheIdentity: ignoreTimeInCacheIdentity
+            dateProvider: dateProvider
         )
     }
 
@@ -82,15 +70,12 @@ extension SubscriberAttribute {
         }
 
         let value = dictionary[Key.value.rawValue] as? String
-        let ignoreTimeInCacheIdentity = (dictionary[Key.ignoreTimeInCacheIdentity.rawValue] as? NSNumber)?.boolValue
-        ?? false
 
         self.init(
             withKey: key,
             value: value,
             isSynced: isSynced,
-            setTime: setTime,
-            ignoreTimeInCacheIdentity: ignoreTimeInCacheIdentity
+            setTime: setTime
         )
     }
 
@@ -98,8 +83,7 @@ extension SubscriberAttribute {
         return [Key.key.rawValue: self.key as NSString,
                 Key.value.rawValue: self.value as NSString,
                 Key.isSynced.rawValue: NSNumber(value: self.isSynced),
-                Key.setTime.rawValue: self.setTime as NSDate,
-                Key.ignoreTimeInCacheIdentity.rawValue: NSNumber(value: self.ignoreTimeInCacheIdentity)]
+                Key.setTime.rawValue: self.setTime as NSDate]
     }
 
     func asBackendDictionary() -> [String: Any] {
@@ -108,8 +92,7 @@ extension SubscriberAttribute {
     }
 
     var individualizedCacheKeyPart: String {
-        return "[SubscriberAttribute] key: \(self.key) value: \(self.value)" +
-        (ignoreTimeInCacheIdentity ? "" : " setTime: \(self.setTime)")
+        return "[SubscriberAttribute] key: \(self.key) value: \(self.value) setTime: \(self.setTime)"
     }
 
 }
@@ -159,7 +142,6 @@ extension SubscriberAttribute {
         case value
         case isSynced
         case setTime
-        case ignoreTimeInCacheIdentity
 
     }
 

@@ -34,17 +34,11 @@ class MockBackend: Backend {
     let deferredPostReceiptCompletionGate: Atomic<MockAsyncGate?> = nil
 
     public convenience init() {
-        let systemInfo = MockSystemInfo(platformInfo: nil,
-                                        finishTransactions: false,
-                                        preferredLocalesProvider: .mock())
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: systemInfo)
-
         let backendConfig = MockBackendConfiguration()
         let identity = MockIdentityAPI(backendConfig: backendConfig)
         let offerings = MockOfferingsAPI(backendConfig: backendConfig)
         let offlineEntitlements = MockOfflineEntitlementsAPI()
-        let customer = CustomerAPI(backendConfig: backendConfig, attributionFetcher: attributionFetcher)
+        let customer = CustomerAPI(backendConfig: backendConfig)
         let externalPurchaseTokenAPI = MockExternalPurchaseTokenAPI()
 
         self.init(lanes: BackendLanes(configuration: backendConfig),
@@ -144,45 +138,6 @@ class MockBackend: Backend {
         } else {
             completion(result)
             self.completedGetCustomerInfoCount.modify { $0 += 1 }
-        }
-    }
-
-    var invokedPostAttributionData = false
-    var invokedPostAttributionDataCount = 0
-    var invokedPostAttributionDataParameters: (data: [String: Any]?, network: AttributionNetwork, appUserID: String?)?
-    var invokedPostAttributionDataParametersList = [(data: [String: Any]?,
-                                                     network: AttributionNetwork,
-        appUserID: String?)]()
-    var stubbedPostAttributionDataCompletionResult: (BackendError?, Void)?
-
-    override func post(attributionData: [String: Any],
-                       network: AttributionNetwork,
-                       appUserID: String,
-                       completion: ((BackendError?) -> Void)?) {
-        invokedPostAttributionData = true
-        invokedPostAttributionDataCount += 1
-        invokedPostAttributionDataParameters = (attributionData, network, appUserID)
-        invokedPostAttributionDataParametersList.append((attributionData, network, appUserID))
-        if let result = stubbedPostAttributionDataCompletionResult {
-            completion?(result.0)
-        }
-    }
-
-    var invokedPostAdServicesToken = false
-    var invokedPostAdServicesTokenCount = 0
-    var invokedPostAdServicesTokenParameters: (token: String, appUserID: String?)?
-    var invokedPostAdServicesTokenParametersList = [(token: String, appUserID: String?)]()
-    var stubbedPostAdServicesTokenCompletionResult: Result<Void, BackendError>?
-
-    override func post(adServicesToken: String,
-                       appUserID: String,
-                       completion: CustomerAPI.SimpleResponseHandler?) {
-        invokedPostAdServicesToken = true
-        invokedPostAdServicesTokenCount += 1
-        invokedPostAdServicesTokenParameters = (adServicesToken, appUserID)
-        invokedPostAdServicesTokenParametersList.append((adServicesToken, appUserID))
-        if let result = stubbedPostAdServicesTokenCompletionResult {
-            completion?(result.error)
         }
     }
 

@@ -160,7 +160,6 @@ class ConfigurationTests: TestCase {
         let configuration = Configuration.Builder(withAPIKey: "test")
             .build()
         expect(configuration.deviceIdentifierCollectionMode) === DeviceIdentifierCollectionMode.automatic
-        expect(configuration.deviceIdentifierCollectionMode.collectsAutomatically) == true
         expect(configuration.deviceIdentifierCollectionMode.sendsHeader) == true
     }
 
@@ -168,7 +167,6 @@ class ConfigurationTests: TestCase {
         let configuration = Configuration.Builder(withAPIKey: "test")
             .with(deviceIdentifierCollectionMode: .functional)
             .build()
-        expect(configuration.deviceIdentifierCollectionMode.collectsAutomatically) == false
         expect(configuration.deviceIdentifierCollectionMode.sendsHeader) == true
     }
 
@@ -176,7 +174,6 @@ class ConfigurationTests: TestCase {
         let configuration = Configuration.Builder(withAPIKey: "test")
             .with(deviceIdentifierCollectionMode: .manualOnly)
             .build()
-        expect(configuration.deviceIdentifierCollectionMode.collectsAutomatically) == false
         expect(configuration.deviceIdentifierCollectionMode.sendsHeader) == false
     }
 

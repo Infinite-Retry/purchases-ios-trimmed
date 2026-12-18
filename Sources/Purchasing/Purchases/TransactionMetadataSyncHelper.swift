@@ -80,7 +80,6 @@ final class TransactionMetadataSyncHelper {
             }
             self.attribution.markSyncedIfNeeded(
                 subscriberAttributes: transactionData.unsyncedAttributes,
-                adServicesToken: transactionData.aadAttributionToken,
                 appUserID: currentAppUserID,
                 error: result.error
             )

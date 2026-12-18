@@ -13,32 +13,21 @@
 
 import Foundation
 
-// swiftlint:disable file_length
-
 class SubscriberAttributesManager {
 
     private let backend: Backend
     private let deviceCache: DeviceCache
     private let operationDispatcher: OperationDispatcher
-    private let attributionFetcher: AttributionFetcher
-    private let attributionDataMigrator: AttributionDataMigrator
-    private let deviceIdentifierCollectionMode: DeviceIdentifierCollectionMode
     private let lock = Lock()
 
     weak var delegate: SubscriberAttributesManagerDelegate?
 
     init(backend: Backend,
          deviceCache: DeviceCache,
-         operationDispatcher: OperationDispatcher,
-         attributionFetcher: AttributionFetcher,
-         attributionDataMigrator: AttributionDataMigrator,
-         deviceIdentifierCollectionMode: DeviceIdentifierCollectionMode) {
+         operationDispatcher: OperationDispatcher) {
         self.backend = backend
         self.deviceCache = deviceCache
         self.operationDispatcher = operationDispatcher
-        self.attributionFetcher = attributionFetcher
-        self.attributionDataMigrator = attributionDataMigrator
-        self.deviceIdentifierCollectionMode = deviceIdentifierCollectionMode
     }
 
     func setAttributes(_ attributes: [String: String], appUserID: String) {
@@ -68,173 +57,6 @@ class SubscriberAttributesManager {
         setReservedAttribute(.pushToken, value: pushTokenString, appUserID: appUserID)
     }
 
-    func setAdjustID(_ adjustID: String?, appUserID: String) {
-        setAttributionID(adjustID, forNetworkID: .adjustID, appUserID: appUserID)
-    }
-
-    func setAppsflyerID(_ appsflyerID: String?, appUserID: String) {
-        setAttributionID(appsflyerID, forNetworkID: .appsFlyerID, appUserID: appUserID)
-    }
-
-    func setAppstackID(_ appstackID: String?, appUserID: String) {
-        setAttributionID(appstackID, forNetworkID: .appstackID, appUserID: appUserID)
-    }
-
-    func setFBAnonymousID(_ fBAnonymousID: String?, appUserID: String) {
-        setAttributionID(fBAnonymousID, forNetworkID: .fBAnonID, appUserID: appUserID)
-    }
-
-    func setMparticleID(_ mparticleID: String?, appUserID: String) {
-        setAttributionID(mparticleID, forNetworkID: .mpParticleID, appUserID: appUserID)
-    }
-
-    func setOnesignalID(_ onesignalID: String?, appUserID: String) {
-        setReservedAttribute(.oneSignalID, value: onesignalID, appUserID: appUserID)
-    }
-
-    func setOnesignalUserID(_ onesignalUserID: String?, appUserID: String) {
-        setReservedAttribute(.oneSignalUserID, value: onesignalUserID, appUserID: appUserID)
-    }
-
-    func setAirshipChannelID(_ airshipChannelID: String?, appUserID: String) {
-        setReservedAttribute(.airshipChannelID, value: airshipChannelID, appUserID: appUserID)
-    }
-
-    func setCleverTapID(_ cleverTapID: String?, appUserID: String) {
-        setReservedAttribute(.cleverTapID, value: cleverTapID, appUserID: appUserID)
-    }
-
-    func setAirbridgeDeviceID(_ airbridgeDeviceID: String?, appUserID: String) {
-        setAttributionID(airbridgeDeviceID, forNetworkID: .airbridgeDeviceID, appUserID: appUserID)
-    }
-
-    func setKochavaDeviceID(_ kochavaDeviceID: String?, appUserID: String) {
-        setAttributionID(kochavaDeviceID, forNetworkID: .kochavaDeviceID, appUserID: appUserID)
-    }
-
-    func setSolarEngineDistinctId(_ solarEngineDistinctId: String?, appUserID: String) {
-        setAttributionID(solarEngineDistinctId, forNetworkID: .solarEngineDistinctId, appUserID: appUserID)
-    }
-
-    func setSolarEngineAccountId(_ solarEngineAccountId: String?, appUserID: String) {
-        setAttributionID(solarEngineAccountId, forNetworkID: .solarEngineAccountId, appUserID: appUserID)
-    }
-
-    func setSolarEngineVisitorId(_ solarEngineVisitorId: String?, appUserID: String) {
-        setAttributionID(solarEngineVisitorId, forNetworkID: .solarEngineVisitorId, appUserID: appUserID)
-    }
-
-    func setSingularDeviceID(_ singularDeviceID: String?, appUserID: String) {
-        setAttributionID(singularDeviceID, forNetworkID: .singularDeviceID, appUserID: appUserID)
-    }
-
-    func setMixpanelDistinctID(_ mixpanelDistinctID: String?, appUserID: String) {
-        setReservedAttribute(.mixpanelDistinctID, value: mixpanelDistinctID, appUserID: appUserID)
-    }
-
-    func setFirebaseAppInstanceID(_ firebaseAppInstanceID: String?, appUserID: String) {
-        setReservedAttribute(.firebaseAppInstanceID, value: firebaseAppInstanceID, appUserID: appUserID)
-    }
-
-    func setTenjinAnalyticsInstallationID(_ tenjinAnalyticsInstallationID: String?, appUserID: String) {
-        setReservedAttribute(.tenjinAnalyticsInstallationID, value: tenjinAnalyticsInstallationID, appUserID: appUserID)
-    }
-
-    func setPostHogUserID(_ postHogUserID: String?, appUserID: String) {
-        setReservedAttribute(.postHogUserID, value: postHogUserID, appUserID: appUserID)
-    }
-
-    func setAmplitudeUserID(_ amplitudeUserID: String?, appUserID: String) {
-        setReservedAttribute(.amplitudeUserID, value: amplitudeUserID, appUserID: appUserID)
-    }
-
-    func setAmplitudeDeviceID(_ amplitudeDeviceID: String?, appUserID: String) {
-        setReservedAttribute(.amplitudeDeviceID, value: amplitudeDeviceID, appUserID: appUserID)
-    }
-
-    func setMediaSource(_ mediaSource: String?, appUserID: String) {
-        setReservedAttribute(.mediaSource, value: mediaSource, appUserID: appUserID)
-    }
-
-    func setCampaign(_ campaign: String?, appUserID: String) {
-        setReservedAttribute(.campaign, value: campaign, appUserID: appUserID)
-    }
-
-    func setAdGroup(_ adGroup: String?, appUserID: String) {
-        setReservedAttribute(.adGroup, value: adGroup, appUserID: appUserID)
-    }
-
-    // swiftlint:disable:next identifier_name
-    func setAd(_ ad: String?, appUserID: String) {
-        setReservedAttribute(.ad, value: ad, appUserID: appUserID)
-    }
-
-    func setKeyword(_ keyword: String?, appUserID: String) {
-        setReservedAttribute(.keyword, value: keyword, appUserID: appUserID)
-    }
-
-    func setCreative(_ creative: String?, appUserID: String) {
-        setReservedAttribute(.creative, value: creative, appUserID: appUserID)
-    }
-
-    func setAppsFlyerConversionData(_ data: [AnyHashable: Any]?, appUserID: String) {
-        guard let data = data else {
-            return
-        }
-
-        let mediaSource = stringValueForPrimitive(from: data, forKey: "media_source") ?? (
-            stringValueForPrimitive(from: data, forKey: "af_status")?.caseInsensitiveCompare("Organic") == .orderedSame
-                ? "Organic" : nil
-        )
-        if let mediaSource = mediaSource {
-            setMediaSource(mediaSource, appUserID: appUserID)
-        }
-
-        if let campaign = stringValueForPrimitive(from: data, forKey: "campaign") {
-            setCampaign(campaign, appUserID: appUserID)
-        }
-
-        if let adGroup = stringValueForPrimitive(from: data, forKey: "adgroup")
-            ?? stringValueForPrimitive(from: data, forKey: "adset") {
-            setAdGroup(adGroup, appUserID: appUserID)
-        }
-
-        // swiftlint:disable:next identifier_name
-        if let ad = stringValueForPrimitive(from: data, forKey: "af_ad")
-            ?? stringValueForPrimitive(from: data, forKey: "ad_id") {
-            setAd(ad, appUserID: appUserID)
-        }
-
-        if let keyword = stringValueForPrimitive(from: data, forKey: "af_keywords")
-            ?? stringValueForPrimitive(from: data, forKey: "keyword") {
-            setKeyword(keyword, appUserID: appUserID)
-        }
-
-        if let creative = stringValueForPrimitive(from: data, forKey: "creative")
-            ?? stringValueForPrimitive(from: data, forKey: "af_creative") {
-            setCreative(creative, appUserID: appUserID)
-        }
-    }
-
-    func collectDeviceIdentifiers(forAppUserID appUserID: String) {
-        let identifierForAdvertisers = attributionFetcher.identifierForAdvertisers
-        let identifierForVendor = attributionFetcher.identifierForVendor
-
-        setReservedAttribute(.idfa, value: identifierForAdvertisers, appUserID: appUserID)
-        setReservedAttribute(.idfv, value: identifierForVendor, appUserID: appUserID)
-        setReservedAttribute(.ip, value: "true", appUserID: appUserID)
-        setReservedAttribute(.deviceVersion, value: "true", appUserID: appUserID)
-    }
-
-    /// Caches the current ATT consent status as a subscriber attribute.
-    /// Called from `Attribution.setATTConsentStatus` which is invoked by
-    /// `PurchasesOrchestrator.refreshATTStatusAndGetUnsyncedAttributes` (receipt posts)
-    /// and by `syncAttributesForAllUsers` (foreground/background/login/logout).
-    func setATTConsentStatus(forAppUserID appUserID: String) {
-        let status = attributionFetcher.authorizationStatus
-        setReservedAttribute(.consentStatus, value: status.description, appUserID: appUserID)
-    }
-
     /// - Parameter syncedAttribute: will be called for every attribute that is updated
     /// - Parameter completion: will be called once all attributes have completed syncing
     /// - Returns: the number of attributes that will be synced
@@ -242,7 +64,6 @@ class SubscriberAttributesManager {
     func syncAttributesForAllUsers(currentAppUserID: String,
                                    syncedAttribute: (@Sendable (PurchasesError?) -> Void)? = nil,
                                    completion: (@Sendable () -> Void)? = nil) -> Int {
-        setATTConsentStatus(forAppUserID: currentAppUserID)
         let unsyncedAttributesForAllUsers = unsyncedAttributesByKeyForAllUsers()
         let total = unsyncedAttributesForAllUsers.count
 
@@ -322,15 +143,6 @@ class SubscriberAttributesManager {
         }
     }
 
-    func setAttributes(fromAttributionData attributionData: [String: Any],
-                       network: AttributionNetwork,
-                       appUserID: String) {
-        let convertedAttribution = attributionDataMigrator.convertToSubscriberAttributes(
-            attributionData: attributionData,
-            network: network.rawValue)
-        setAttributes(convertedAttribution, appUserID: appUserID)
-    }
-
 }
 
 extension SubscriberAttributesManager: AttributeSyncing {
@@ -344,18 +156,6 @@ extension SubscriberAttributesManager: AttributeSyncing {
 }
 
 private extension SubscriberAttributesManager {
-
-    func stringValueForPrimitive(from data: [AnyHashable: Any], forKey key: String) -> String? {
-        guard let value = data[key as AnyHashable] else { return nil }
-        if let stringValue = value as? String {
-            return stringValue.isEmpty ? nil : stringValue
-        }
-        if let boolValue = value as? Bool { return String(boolValue) }
-        if let number = value as? NSNumber {
-            return number.stringValue
-        }
-        return nil
-    }
 
     func storeAttributeLocallyIfNeeded(key: String, value: String?, appUserID: String) {
         let currentValue = currentValueForAttribute(key: key, appUserID: appUserID)
@@ -393,15 +193,6 @@ private extension SubscriberAttributesManager {
     func currentValueForAttribute(key: String, appUserID: String) -> String? {
         let attribute = deviceCache.subscriberAttribute(attributeKey: key, appUserID: appUserID)
         return attribute?.value
-    }
-
-    func setAttributionID(_ attributionID: String?,
-                          forNetworkID networkID: ReservedSubscriberAttribute,
-                          appUserID: String) {
-        if deviceIdentifierCollectionMode.collectsAutomatically {
-            collectDeviceIdentifiers(forAppUserID: appUserID)
-        }
-        setReservedAttribute(networkID, value: attributionID, appUserID: appUserID)
     }
 
 }

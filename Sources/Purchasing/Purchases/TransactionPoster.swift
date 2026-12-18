@@ -43,7 +43,6 @@ struct PurchasedTransactionData {
     var presentedOfferingContext: PresentedOfferingContext?
     var unsyncedAttributes: SubscriberAttribute.Dictionary?
     var metadata: [String: String]?
-    var aadAttributionToken: String?
     var storeCountry: String?
 
 }

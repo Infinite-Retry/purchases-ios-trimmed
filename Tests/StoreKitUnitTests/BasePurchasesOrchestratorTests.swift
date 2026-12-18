@@ -25,7 +25,6 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
     var systemInfo: MockSystemInfo!
     var subscriberAttributesManager: MockSubscriberAttributesManager!
     var attribution: Attribution!
-    var attributionFetcher: MockAttributionFetcher!
     var operationDispatcher: MockOperationDispatcher!
     var customerInfoManager: MockCustomerInfoManager!
     var paymentQueueWrapper: PaymentQueueWrapper!
@@ -95,15 +94,10 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
             systemInfo: self.systemInfo
         )
         self.currentUserProvider = MockCurrentUserProvider(mockAppUserID: Self.mockUserID)
-        self.attributionFetcher = MockAttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                         systemInfo: self.systemInfo)
         self.subscriberAttributesManager = MockSubscriberAttributesManager(
             backend: self.backend,
             deviceCache: self.deviceCache,
-            operationDispatcher: MockOperationDispatcher(),
-            attributionFetcher: self.attributionFetcher,
-            attributionDataMigrator: MockAttributionDataMigrator(),
-            deviceIdentifierCollectionMode: .automatic)
+            operationDispatcher: MockOperationDispatcher())
         self.mockManageSubsHelper = MockManageSubscriptionsHelper(systemInfo: self.systemInfo,
                                                                   customerInfoManager: self.customerInfoManager,
                                                                   currentUserProvider: self.currentUserProvider)
@@ -152,17 +146,8 @@ class BasePurchasesOrchestratorTests: StoreKitConfigTestCase {
     }
 
     func setUpAttribution() {
-        let attributionPoster = AttributionPoster(deviceCache: self.deviceCache,
-                                                  currentUserProvider: self.currentUserProvider,
-                                                  backend: self.backend,
-                                                  attributionFetcher: self.attributionFetcher,
-                                                  subscriberAttributesManager: self.subscriberAttributesManager,
-                                                  systemInfo: self.systemInfo)
-
         self.attribution = Attribution(subscriberAttributesManager: self.subscriberAttributesManager,
-                                       currentUserProvider: MockCurrentUserProvider(mockAppUserID: Self.mockUserID),
-                                       attributionPoster: attributionPoster,
-                                       systemInfo: self.systemInfo)
+                                       currentUserProvider: MockCurrentUserProvider(mockAppUserID: Self.mockUserID))
     }
 
     func setUpOrchestrator(storeKit2ProductPurchaser: StoreKit2ProductPurchaserType? = nil) {

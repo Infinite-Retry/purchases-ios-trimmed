@@ -62,8 +62,6 @@ class BaseBackendTests: TestCase {
         self.mockOfflineCustomerInfoCreator = MockOfflineCustomerInfoCreator()
         self.mockPurchasedProductsFetcher = MockPurchasedProductsFetcher()
 
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: self.systemInfo)
         let backendConfig = BackendConfiguration(
             httpClient: self.httpClient,
             operationDispatcher: self.operationDispatcher,
@@ -74,10 +72,7 @@ class BaseBackendTests: TestCase {
             dateProvider: MockDateProvider(stubbedNow: MockBackend.referenceDate)
         )
 
-        let customer = CustomerAPI(
-            backendConfig: backendConfig,
-            attributionFetcher: attributionFetcher
-        )
+        let customer = CustomerAPI(backendConfig: backendConfig)
         self.identity = IdentityAPI(backendConfig: backendConfig)
         self.token = TokenAPI(backendConfig: backendConfig)
         self.offerings = OfferingsAPI(backendConfig: backendConfig)

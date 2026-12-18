@@ -63,8 +63,7 @@ final class BackendCheckoutLaneTests: BaseBackendTests {
 
         let backend = Backend(
             backendConfig: self.makeConfig(client: self.httpClient,
-                                           queue: Backend.QueueProvider.createQueue(for: .default)),
-            attributionFetcher: self.makeAttributionFetcher()
+                                           queue: Backend.QueueProvider.createQueue(for: .default))
         )
 
         self.httpClient.mock(
@@ -111,7 +110,7 @@ private extension BackendCheckoutLaneTests {
                 )
             ]
         )
-        return Backend(lanes: lanes, attributionFetcher: self.makeAttributionFetcher())
+        return Backend(lanes: lanes)
     }
 
     func makeConfig(client: MockHTTPClient, queue: OperationQueue) -> BackendConfiguration {
@@ -124,11 +123,6 @@ private extension BackendCheckoutLaneTests {
             offlineCustomerInfoCreator: self.mockOfflineCustomerInfoCreator,
             dateProvider: MockDateProvider(stubbedNow: MockBackend.referenceDate)
         )
-    }
-
-    func makeAttributionFetcher() -> AttributionFetcher {
-        return AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                  systemInfo: self.systemInfo)
     }
 
 }
@@ -263,8 +257,6 @@ private extension BackendCheckoutLaneParallelTests {
             eTagManager: MockETagManager(),
             tokenManager: tokenManager,
             operationDispatcher: OperationDispatcher(),
-            attributionFetcher: AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                   systemInfo: systemInfo),
             offlineCustomerInfoCreator: nil,
             diagnosticsTracker: nil,
             timeoutManager: HTTPRequestTimeoutManager(networkTimeout: .custom(30))

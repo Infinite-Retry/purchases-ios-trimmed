@@ -63,9 +63,6 @@ class BackendSubscriberAttributesTests: TestCase {
     override func setUpWithError() throws {
         mockHTTPClient = self.createClient()
         dateProvider = MockDateProvider(stubbedNow: self.referenceDate)
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: self.systemInfo)
-
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
                                           operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
@@ -74,7 +71,7 @@ class BackendSubscriberAttributesTests: TestCase {
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: self.dateProvider)
 
-        self.backend = Backend(backendConfig: config, attributionFetcher: attributionFetcher)
+        self.backend = Backend(backendConfig: config)
 
         subscriberAttribute1 = SubscriberAttribute(withKey: "a key",
                                                    value: "a value",
@@ -110,31 +107,6 @@ class BackendSubscriberAttributesTests: TestCase {
                      containsAttributionData: false) { _ in }
 
         expect(self.mockHTTPClient.calls).toEventually(haveCount(1))
-    }
-
-    func testPostReceiptWithAdServicesToken() throws {
-        let token = "token"
-
-        waitUntil { completion in
-            self.backend.post(receipt: self.receipt,
-                              productData: nil,
-                              transactionData: .init(
-                                 presentedOfferingContext: nil,
-                                 unsyncedAttributes: [:],
-                                 aadAttributionToken: token,
-                                 storeCountry: nil
-                              ),
-                              postReceiptSource: .init(isRestore: false, initiationSource: .restore),
-                              observerMode: false,
-                              originalPurchaseCompletedBy: nil,
-                              sdkOriginated: false,
-                              appUserID: self.appUserID,
-                              containsAttributionData: false) { _ in
-                completion()
-            }
-        }
-
-        expect(self.mockHTTPClient.calls).to(haveCount(1))
     }
 
     func testPostReceiptWithSubscriberAttributesReturnsBadJson() throws {
@@ -431,19 +403,13 @@ class BackendSubscriberAttributesTests: TestCase {
         expect(self.mockHTTPClient.calls).to(beEmpty())
     }
 
-    func testPostReceiptCachesRequestsWhenOnlyConsentStatusTimestampDiffers() async {
-        // Snapshot of Post receipt is already recorded in other tests
+    func testPostReceiptCachesRequestsWithMultipleAttributesInDifferentOrder() async {
         self.mockHTTPClient.disableSnapshotTesting()
 
-        // This ensures that the date provider returns a different date each time.
-        // So the consentStatus timestamp will differ between requests
         let subsequentNows: [Date] = (1...100).map { offset in
             self.referenceDate.advanced(by: .seconds(offset))
         }
         let dateProvider = MockDateProvider(stubbedNow: self.referenceDate, subsequentNows: subsequentNows)
-
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: self.systemInfo)
 
         let config = BackendConfiguration(httpClient: self.mockHTTPClient,
                                           operationDispatcher: MockOperationDispatcher(),
@@ -453,140 +419,7 @@ class BackendSubscriberAttributesTests: TestCase {
                                           offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
                                           dateProvider: dateProvider)
 
-        let backend = Backend(backendConfig: config, attributionFetcher: attributionFetcher)
-
-        let subscriberAttributesByKey: [String: SubscriberAttribute] = [
-            subscriberAttribute1.key: subscriberAttribute1,
-            subscriberAttribute2.key: subscriberAttribute2
-        ]
-
-        self.mockHTTPClient.mock(
-            requestPath: .postReceiptData,
-            response: .init(statusCode: .success, response: self.validSubscriberResponse, delay: .milliseconds(200))
-        )
-
-        let postReceiptCall = {
-            await withUnsafeContinuation { continuation in
-                // First POST receipt call
-                backend.post(receipt: self.receipt,
-                             productData: nil,
-                             transactionData: .init(
-                                presentedOfferingContext: nil,
-                                unsyncedAttributes: subscriberAttributesByKey,
-                                storeCountry: nil
-                             ),
-                             postReceiptSource: .init(isRestore: false, initiationSource: .purchase),
-                             observerMode: false,
-                             originalPurchaseCompletedBy: nil,
-                             sdkOriginated: false,
-                             appUserID: self.appUserID,
-                             containsAttributionData: false) { _ in
-                    continuation.resume()
-                }
-            }
-        }
-
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                // First POST receipt call
-                await postReceiptCall()
-            }
-
-            group.addTask {
-                // Second identical POST receipt call (only change should be the consentStatus timestamp)
-                await postReceiptCall()
-            }
-        }
-
-        expect(dateProvider.invokedNowCount) > 1
-
-        // Should only make one HTTP call because cache keys are the same
-        // (consentStatus has ignoreTimeInCacheIdentity: true)
-        expect(self.mockHTTPClient.calls).to(haveCount(1))
-    }
-
-    func testPostReceiptCachesRequestsWhenOnlyConsentStatusExistsWithDifferentTimestamps() async {
-        self.mockHTTPClient.disableSnapshotTesting()
-
-        let subsequentNows: [Date] = (1...100).map { offset in
-            self.referenceDate.advanced(by: .seconds(offset))
-        }
-        let dateProvider = MockDateProvider(stubbedNow: self.referenceDate, subsequentNows: subsequentNows)
-
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: self.systemInfo)
-
-        let config = BackendConfiguration(httpClient: self.mockHTTPClient,
-                                          operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
-                                          diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          systemInfo: self.systemInfo,
-                                          offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
-                                          dateProvider: dateProvider)
-
-        let backend = Backend(backendConfig: config, attributionFetcher: attributionFetcher)
-
-        let emptySubscriberAttributes: [String: SubscriberAttribute] = [:]
-
-        self.mockHTTPClient.mock(
-            requestPath: .postReceiptData,
-            response: .init(statusCode: .success, response: self.validSubscriberResponse, delay: .milliseconds(200))
-        )
-
-        let postReceiptCall = {
-            await withUnsafeContinuation { continuation in
-                backend.post(receipt: self.receipt,
-                             productData: nil,
-                             transactionData: .init(
-                                presentedOfferingContext: nil,
-                                unsyncedAttributes: emptySubscriberAttributes,
-                                storeCountry: nil
-                             ),
-                             postReceiptSource: .init(isRestore: false, initiationSource: .restore),
-                             observerMode: false,
-                             originalPurchaseCompletedBy: nil,
-                             sdkOriginated: false,
-                             appUserID: self.appUserID,
-                             containsAttributionData: false) { _ in
-                    continuation.resume()
-                }
-            }
-        }
-
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                await postReceiptCall()
-            }
-
-            group.addTask {
-                await postReceiptCall()
-            }
-        }
-
-        expect(dateProvider.invokedNowCount) > 1
-        expect(self.mockHTTPClient.calls).to(haveCount(1))
-    }
-
-    func testPostReceiptCachesRequestsWithMultipleAttributesAndDifferentConsentStatusTimestamps() async {
-        self.mockHTTPClient.disableSnapshotTesting()
-
-        let subsequentNows: [Date] = (1...100).map { offset in
-            self.referenceDate.advanced(by: .seconds(offset))
-        }
-        let dateProvider = MockDateProvider(stubbedNow: self.referenceDate, subsequentNows: subsequentNows)
-
-        let attributionFetcher = AttributionFetcher(attributionFactory: MockAttributionTypeFactory(),
-                                                    systemInfo: self.systemInfo)
-
-        let config = BackendConfiguration(httpClient: self.mockHTTPClient,
-                                          operationDispatcher: MockOperationDispatcher(),
-                                          operationQueue: MockBackend.QueueProvider.createQueue(for: .default),
-                                          diagnosticsQueue: MockBackend.QueueProvider.createDiagnosticsQueue(),
-                                          systemInfo: self.systemInfo,
-                                          offlineCustomerInfoCreator: MockOfflineCustomerInfoCreator(),
-                                          dateProvider: dateProvider)
-
-        let backend = Backend(backendConfig: config, attributionFetcher: attributionFetcher)
+        let backend = Backend(backendConfig: config)
 
         let attributeZ = SubscriberAttribute(withKey: "zzz_last_attribute",
                                              value: "last_value",
