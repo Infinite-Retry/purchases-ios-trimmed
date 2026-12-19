@@ -33,7 +33,7 @@ def full_path(identifier):
 # Group paths don't always resolve (name-only groups, other source trees), so a reference only goes when git agrees
 # its file was deleted, or when its name matches a deleted file and no file of that name is left anywhere.
 deleted = {root / path for path in subprocess.run(
-    ["git", "diff", "--name-only", "--diff-filter=D", "5.112.0"], cwd=root, capture_output=True, text=True
+    ["git", "diff", "--name-only", "--diff-filter=D", "5.114.0"], cwd=root, capture_output=True, text=True
 ).stdout.split("\n") if path}
 deleted_names = {path.name for path in deleted}
 remaining_names = {path.name for folder in ("Sources", "Tests", "RevenueCatUI", "LocalReceiptParsing", "Projects", "Examples")

@@ -17,6 +17,7 @@ import XCTest
 
 class SubscriberAttributesManagerTests: TestCase {
 
+    private let dispatcher = MockOperationDispatcher()
     var mockBackend: MockBackend!
     var mockDeviceCache: MockDeviceCache!
     var subscriberAttributesManager: SubscriberAttributesManager!
@@ -35,7 +36,7 @@ class SubscriberAttributesManagerTests: TestCase {
         self.subscriberAttributesManager = SubscriberAttributesManager(
             backend: mockBackend,
             deviceCache: mockDeviceCache,
-            operationDispatcher: MockOperationDispatcher()
+            operationDispatcher: self.dispatcher
         )
         self.subscriberAttributeHeight = SubscriberAttribute(withKey: "height",
                                                              value: "183")

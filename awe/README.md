@@ -1,6 +1,6 @@
 # AWE trimmed fork
 
-Branch `awe-trim` is purchases-ios 5.112.0 with everything AWE doesn't call deleted, each cut measured. It started
+Branch `awe-trim` is purchases-ios 5.114.0 with everything AWE doesn't call deleted, each cut measured. It started
 at 5.105.0 (351a5a8d3), the commit purchases-kmp 4.3.0 bundles, and takes later releases by merging the upstream
 tag (see "Taking an upstream release").
 
@@ -26,6 +26,7 @@ Baseline, untouched 5.105.0: `__TEXT` 6.65 MB, `__DATA_CONST` 0.28 MB, `__DATA` 
 | Merge of 5.110.0, without its multiseat sheet and checkpoint fallback code | 3.18 MB |
 | Merge of 5.112.0, without its multiseat consent sheet and eligibility check | 3.18 MB |
 | Ad and attribution APIs, the AdServices token and ATT consent status | 3.10 MB |
+| Merge of 5.114.0, without its SwiftUI multiseat consent sheet and ATT status read | 3.10 MB |
 
 The 5.109.0 merge grew the probe by 55 KB: DPoP request signing for IAM tokens and pre-emptive token refresh, both
 inside `TokenManager`, which every request passes through even though AWE never enables IAM.
@@ -61,7 +62,7 @@ What the fork no longer does:
 ## Working on it
 
 - `awe/check.sh` compiles the core for macOS and prints the distinct errors.
-- `awe/prune_xcodeproj.py` drops project references to files that upstream 5.112.0 has and the fork deleted. If a
+- `awe/prune_xcodeproj.py` drops project references to files that upstream 5.114.0 has and the fork deleted. If a
   deleted file is restored, check out `project.pbxproj` from `HEAD` first and run it again.
 - Tests: the `UnitTests` bundle is in the `CI-RevenueCat` plan; `StoreKitUnitTests` needs
   `-testPlan CI-AllTests -only-testing:StoreKitUnitTests`.

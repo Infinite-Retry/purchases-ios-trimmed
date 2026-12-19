@@ -1,19 +1,12 @@
-## RevenueCat SDK
-### ✨ New Features
-* feat(storekit): support the multiseat data consent sheet with AppKit ([`6a9afc7`](https://github.com/RevenueCat/purchases-ios/commit/6a9afc790655b62fa334c2b8647286ff5831c4f4)) via Will Taylor (@fire-at-will) ([RevenueCat/purchases#188](https://github.com/RevenueCat/purchases/pull/188))
-### 🐞 Bugfixes
-* fix(ios): resolve Checkpoint requirements before rule eligibility ([`493e2d2`](https://github.com/RevenueCat/purchases-ios/commit/493e2d2d64d118ce0b8cbed71d6b6fd5baf361ac)) via Alex Tello Vidal (@alexindris) ([RevenueCat/purchases#223](https://github.com/RevenueCat/purchases/pull/223))
-* fix(ios): pin PrebidMobile to 3.4.1 for RevenueCatAds ([`99af001`](https://github.com/RevenueCat/purchases-ios/commit/99af00169aa5b2e8397b40c2a3aff599588d3345)) via claude\[bot\] (@claude\[bot\]) ([RevenueCat/purchases#194](https://github.com/RevenueCat/purchases/pull/194))
-
 ## RevenueCatUI SDK
+### ✨ New Features
+* feat(paywalls): render Liquid Glass on stacks on iOS 26+ ([`50702b3`](https://github.com/RevenueCat/purchases-ios/commit/50702b322d68477d14a4da9ce1b4f31d70528a09)) via Tomás Ruiz-López (@truizlop) ([RevenueCat/purchases#154](https://github.com/RevenueCat/purchases/pull/154))
 ### 🐞 Bugfixes
-* fix(checkpoints): hide accessibility behind presented sheets ([`b6a5d89`](https://github.com/RevenueCat/purchases-ios/commit/b6a5d895cc7336a5d220179c824ddf1424785f99)) via Takeichi Kanzaki Cabrera (@tkanzakic) ([RevenueCat/purchases#153](https://github.com/RevenueCat/purchases/pull/153))
-* fix(checkpoints): preserve app state during fullscreen presentation ([`5b08829`](https://github.com/RevenueCat/purchases-ios/commit/5b088294a27d6b92d423fbebc667959e09adbb2e)) via Takeichi Kanzaki Cabrera (@tkanzakic) ([RevenueCat/purchases#152](https://github.com/RevenueCat/purchases/pull/152))
-* fix(paywalls): deliver close events before exit offer handoff ([`943a60a`](https://github.com/RevenueCat/purchases-ios/commit/943a60a5fb435017d29019fdd318e10010626fbb)) via Takeichi Kanzaki Cabrera (@tkanzakic) ([RevenueCat/purchases#151](https://github.com/RevenueCat/purchases/pull/151))
+* fix(ios): keep flow pages and their images together during transitions ([`b1c3c9d`](https://github.com/RevenueCat/purchases-ios/commit/b1c3c9dd0a104ab7034a53c9910623a7ca78bee6)) via Josh Holtz (@joshdholtz) ([RevenueCat/purchases#376](https://github.com/RevenueCat/purchases/pull/376))
 
 ### 🔄 Other Changes
-* ci: give every SDK's CircleCI schedules unique names ([`a165986`](https://github.com/RevenueCat/purchases-ios/commit/a165986cbacd7846cf974ee8a5c62880fbbeb348)) via Antonio Pallares (@ajpallares) ([RevenueCat/purchases#228](https://github.com/RevenueCat/purchases/pull/228))
-* ci: run Xcode 27 jobs on Xcode 27.3 ([`375a36c`](https://github.com/RevenueCat/purchases-ios/commit/375a36ce95f518d863e9bf98c04b23556d96ecff)) via Antonio Pallares (@ajpallares) ([RevenueCat/purchases#205](https://github.com/RevenueCat/purchases/pull/205))
-* ci: replace deprecated pipeline.trigger_source with pipeline.trigger.type ([`1963956`](https://github.com/RevenueCat/purchases-ios/commit/1963956ddfa165efc00bfcc9caba14246ff90183)) via Toni Rico (@tonidero) ([RevenueCat/purchases#221](https://github.com/RevenueCat/purchases/pull/221))
-* ci: run performance tests on Xcode 27.3 ([`d10abc4`](https://github.com/RevenueCat/purchases-ios/commit/d10abc470d0185e2ad2365ddc47cf66a16dcf892)) via Antonio Pallares (@ajpallares) ([RevenueCat/purchases#209](https://github.com/RevenueCat/purchases/pull/209))
-* docs: clarify where to make SDK changes ([`9c277d7`](https://github.com/RevenueCat/purchases-ios/commit/9c277d76f0ed8bac4ff84326914a5f024e6dfc74)) via Antonio Pallares (@ajpallares) ([RevenueCat/purchases#182](https://github.com/RevenueCat/purchases/pull/182))
+* ci: bump the CircleCI orb to 8.0.0 ([`2853e65`](https://github.com/RevenueCat/purchases-ios/commit/2853e65f4c7a772e35c3a957b064cde847611a2a)) via Álvaro Brey (@AlvaroBrey) ([RevenueCat/purchases#422](https://github.com/RevenueCat/purchases/pull/422))
+* ci: remove the internal repo mirror workflows ([`28277eb`](https://github.com/RevenueCat/purchases-ios/commit/28277eb3697a64933a2cf0d7383b88abf49c83a7)) via Álvaro Brey (@AlvaroBrey) ([RevenueCat/purchases#415](https://github.com/RevenueCat/purchases/pull/415))
+* test(ios): make transfer renewal deterministic ([`52fe62f`](https://github.com/RevenueCat/purchases-ios/commit/52fe62f65b914c7030359496d460136b111a6959)) via Rick (@rickvdl) ([RevenueCat/purchases#155](https://github.com/RevenueCat/purchases/pull/155))
+* ci: read the shared Danger rules from this repository ([`a2c30a0`](https://github.com/RevenueCat/purchases-ios/commit/a2c30a049dbfc9f67021b7cb295b1eb108e854a2)) via Álvaro Brey (@AlvaroBrey) ([RevenueCat/purchases#389](https://github.com/RevenueCat/purchases/pull/389))
+* test(paywalls): cover Liquid Glass corner cases ([`885dc63`](https://github.com/RevenueCat/purchases-ios/commit/885dc63382104e0c3ec4884606dc497797e568fe)) via Tomás Ruiz-López (@truizlop) ([RevenueCat/purchases#157](https://github.com/RevenueCat/purchases/pull/157))

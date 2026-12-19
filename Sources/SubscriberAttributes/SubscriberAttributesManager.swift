@@ -59,15 +59,12 @@ class SubscriberAttributesManager {
 
     /// - Parameter syncedAttribute: will be called for every attribute that is updated
     /// - Parameter completion: will be called once all attributes have completed syncing
-    /// - Returns: the number of attributes that will be synced
-    @discardableResult
     func syncAttributesForAllUsers(currentAppUserID: String,
                                    syncedAttribute: (@Sendable (PurchasesError?) -> Void)? = nil,
-                                   completion: (@Sendable () -> Void)? = nil) -> Int {
-        let unsyncedAttributesForAllUsers = unsyncedAttributesByKeyForAllUsers()
-        let total = unsyncedAttributesForAllUsers.count
-
-        operationDispatcher.dispatchOnWorkerThread {
+                                   completion: (@Sendable () -> Void)? = nil) {
+        self.operationDispatcher.dispatchOnWorkerThread {
+            let unsyncedAttributesForAllUsers = self.unsyncedAttributesByKeyForAllUsers()
+            let total = unsyncedAttributesForAllUsers.count
             let completed: Atomic<Int> = .init(0)
 
             for (syncingAppUserID, attributes) in unsyncedAttributesForAllUsers {
@@ -95,8 +92,6 @@ class SubscriberAttributesManager {
                 completion?()
             }
         }
-
-        return total
     }
 
     func handleAttributesSynced(syncingAppUserId: String, currentAppUserId: String, error: BackendError?) {
